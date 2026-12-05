@@ -1,4 +1,10 @@
 {
+  "name": "crown-and-crest",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.js",
+    "deploy": "bash deploy.sh"
+  },
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.3.0",
