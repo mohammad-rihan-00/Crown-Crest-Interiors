@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Crown & Crest Interiors | Architecture & Bespoke Turnkey Build</title>
+    <title>Crown & Crest Interiors | Architecture & Bespoke Turnkey Build — Anantapur</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link
         href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
@@ -27,17 +27,20 @@
     <!-- Navbar -->
     <header class="fixed top-0 inset-x-0 z-50 bg-white/90 backdrop-blur-md border-b border-zinc-200">
         <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-            <a href="#" class="flex flex-col">
-                <span class="font-serif-editorial text-2xl tracking-[0.18em] uppercase text-zinc-900 font-medium">Crown & Crest</span>
-                <span class="text-[10px] tracking-[0.35em] text-zinc-500 uppercase">Interiors & Architecture</span>
+            <a href="/" class="flex flex-col">
+                <span class="font-serif-editorial text-2xl tracking-[0.18em] uppercase text-zinc-900 font-medium">Crown &amp; Crest</span>
+                <span class="text-[10px] tracking-[0.35em] text-zinc-500 uppercase">Interiors &amp; Architecture</span>
             </a>
-            <div class="flex items-center">
-                <a href="/about" style="text-decoration: none; color: #171717; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; margin-right: 24px;">About &amp; Quality</a>
+            <nav class="flex items-center gap-6 md:gap-8">
+                <a href="/about"
+                    class="text-[11px] uppercase tracking-[0.18em] text-zinc-700 hover:text-zinc-900 font-medium transition">
+                    About &amp; Quality
+                </a>
                 <a href="#quote"
                     class="px-5 py-2.5 bg-zinc-900 text-white font-medium text-xs uppercase tracking-widest hover:bg-zinc-700 transition">
                     Get Quotation
                 </a>
-            </div>
+            </nav>
         </div>
     </header>
 
@@ -58,49 +61,61 @@
             <p class="text-zinc-600 max-w-2xl text-base md:text-lg font-light leading-relaxed mb-10">
                 Unified architecture, bespoke interior design, and precision execution under one accountable roof.
             </p>
-            <a href="#quote"
-                class="inline-block px-8 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.25em] font-semibold hover:bg-zinc-700 transition">
-                Request Project Quotation
-            </a>
+            <div class="flex flex-wrap items-center gap-4">
+                <a href="#quote"
+                    class="inline-block px-8 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.25em] font-semibold hover:bg-zinc-700 transition">
+                    Request Project Quotation
+                </a>
+                <a href="/about"
+                    class="inline-block px-8 py-4 bg-white/85 border border-zinc-300 text-zinc-900 text-xs uppercase tracking-[0.25em] font-medium hover:border-zinc-900 transition">
+                    Our Standards &amp; Ideas
+                </a>
+            </div>
         </div>
     </section>
 
-    <!-- 4-Field Quotation Form Section -->
+    <!-- Quotation Form Section -->
     <section id="quote" class="max-w-3xl mx-auto px-6 py-24">
         <div class="bg-white border border-zinc-200 p-8 md:p-12 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)]">
-            <p class="text-xs uppercase tracking-[0.3em] text-zinc-500 mb-2 font-medium">Instant Estimate</p>
+            <p class="text-xs uppercase tracking-[0.3em] text-zinc-500 mb-2 font-medium">Instant Estimate • Anantapur</p>
             <h2 class="font-serif-editorial text-3xl md:text-5xl mb-3 text-zinc-900">Request a Quotation</h2>
             <p class="text-xs md:text-sm text-zinc-500 mb-8">
-                Enter your details below. Our team will review your space and contact you directly with a tailored
-                estimate.
+                Enter your details below. Your inquiry is logged with a studio reference ID and ready to send directly to our WhatsApp desk.
             </p>
 
             <form id="quotationForm" class="space-y-6">
-                <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">1. Your Full Name
-                        *</label>
-                    <input type="text" name="name" required placeholder="e.g., Rahul Reddy"
-                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">1. Your Full Name *</label>
+                        <input type="text" name="name" required placeholder="e.g., Rahul Reddy"
+                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">2. Phone / WhatsApp Number *</label>
+                        <input type="tel" name="phone" required placeholder="e.g., +91 98765 43210"
+                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">3. Property / Space Type *</label>
+                        <input type="text" name="spaceType" required
+                            placeholder="e.g., 3 BHK Villa, 2 BHK Flat, Commercial Office"
+                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">4. Site Location *</label>
+                        <input type="text" name="location" required value="Anantapur"
+                            placeholder="e.g., Tapovanam, Anantapur"
+                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                    </div>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">2. Phone / WhatsApp
-                        Number *</label>
-                    <input type="tel" name="phone" required placeholder="e.g., +91 98765 43210"
-                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
-                </div>
-
-                <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">3. Property / Space
-                        Type *</label>
-                    <input type="text" name="spaceType" required
-                        placeholder="e.g., 3 BHK Villa, 2 BHK Apartment, Commercial Showroom, Office"
-                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
-                </div>
-
-                <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">4. Estimated Budget
-                        *</label>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">5. Estimated Budget *</label>
                     <select name="budget" required
                         class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 outline-none transition">
                         <option value="" disabled selected>Select your estimated budget range</option>
@@ -112,33 +127,106 @@
                     </select>
                 </div>
 
+                <!-- Scope Selection Pills -->
+                <div>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2.5">6. Scope of Work (Optional)</label>
+                    <div id="scopePills" class="flex flex-wrap gap-2">
+                        <button type="button" data-scope="Complete Turnkey Interiors"
+                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-900 bg-zinc-900 text-white transition">✓ Complete Turnkey</button>
+                        <button type="button" data-scope="Modular Kitchen"
+                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ Modular Kitchen</button>
+                        <button type="button" data-scope="Wardrobes & Storage"
+                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ Wardrobes</button>
+                        <button type="button" data-scope="TV Unit & Living"
+                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ TV Unit &amp; Living</button>
+                        <button type="button" data-scope="False Ceiling & Lighting"
+                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ False Ceiling</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">7. Additional Requirements (Optional)</label>
+                    <textarea name="notes" rows="2"
+                        placeholder="e.g., Floor area in sq.ft, preferred finishes (Acrylic, BWP Marine Ply), or target possession date"
+                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition"></textarea>
+                </div>
+
                 <button type="submit" id="submitBtn"
                     class="w-full py-4 bg-zinc-900 text-white font-semibold text-xs uppercase tracking-[0.25em] hover:bg-zinc-700 transition">
-                    Submit Quotation Query
+                    Submit &amp; Continue to WhatsApp
                 </button>
 
-                <div id="statusBox" class="hidden p-4 border text-sm"></div>
+                <div id="statusBox" class="hidden p-5 border text-sm space-y-3"></div>
             </form>
         </div>
     </section>
 
     <!-- Footer -->
     <footer class="border-t border-zinc-200 py-10 text-center text-xs text-zinc-500 bg-white">
-        <p>© 2026 Crown & Crest Interiors, Anantapur. All Rights Reserved. | <a href="/admin"
-                class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">Admin Login</a></p>
+        <p>© 2026 Crown &amp; Crest Interiors, Anantapur. All Rights Reserved. |
+            <a href="/about" class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">About &amp; Quality</a> |
+            <a href="/admin" class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">Admin Login</a>
+        </p>
     </footer>
 
     <script>
         const form = document.getElementById('quotationForm');
         const statusBox = document.getElementById('statusBox');
         const submitBtn = document.getElementById('submitBtn');
+        const selectedScopes = new Set(['Complete Turnkey Interiors']);
+
+        // Toggle scope pills
+        document.querySelectorAll('.scope-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const scope = btn.dataset.scope;
+                if (selectedScopes.has(scope)) {
+                    selectedScopes.delete(scope);
+                    btn.className = 'scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition';
+                    btn.textContent = `+ ${scope.replace(' Interiors', '')}`;
+                } else {
+                    selectedScopes.add(scope);
+                    btn.className = 'scope-pill px-3.5 py-2 text-xs border border-zinc-900 bg-zinc-900 text-white transition';
+                    btn.textContent = `✓ ${scope.replace(' Interiors', '')}`;
+                }
+            });
+        });
+
+        function buildStudioWhatsAppUrl(data, refId) {
+            const studioNumber = '917981103495';
+            const lines = [
+                `*NEW QUOTATION INQUIRY (${refId})*`,
+                `*Crown & Crest Interiors*`,
+                `────────────────────`,
+                `*Name:* ${data.name}`,
+                `*Phone:* ${data.phone}`,
+                `*Location:* ${data.location || 'Anantapur'}`,
+                `*Space:* ${data.spaceType}`,
+                `*Budget:* ${data.budget}`,
+                data.notes ? `*Scope & Notes:* ${data.notes}` : '',
+                `────────────────────`,
+                `Submitted via crownandcrestinteriors.in`
+            ].filter(Boolean).join('\n');
+
+            return `https://wa.me/${studioNumber}?text=${encodeURIComponent(lines)}`;
+        }
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             submitBtn.disabled = true;
-            submitBtn.textContent = 'Submitting...';
+            submitBtn.textContent = 'Saving Inquiry...';
 
-            const payload = Object.fromEntries(new FormData(form).entries());
+            const raw = Object.fromEntries(new FormData(form).entries());
+            const scopeText = selectedScopes.size > 0 ? `Scope: ${Array.from(selectedScopes).join(', ')}` : '';
+            const combinedNotes = [scopeText, raw.notes?.trim()].filter(Boolean).join(' | ');
+
+            const payload = {
+                name: raw.name,
+                phone: raw.phone,
+                location: raw.location,
+                spaceType: raw.spaceType,
+                budget: raw.budget,
+                notes: combinedNotes
+            };
 
             try {
                 const res = await fetch('/api/inquiries', {
@@ -150,8 +238,20 @@
 
                 statusBox.classList.remove('hidden');
                 if (result.success) {
-                    statusBox.className = 'p-4 border border-emerald-300 bg-emerald-50 text-emerald-900 text-sm';
-                    statusBox.innerHTML = `<strong>Quotation Sent Successfully!</strong> Reference ID: <strong>${result.inquiryId}</strong>. Our studio will contact you shortly via WhatsApp or phone.`;
+                    const waUrl = buildStudioWhatsAppUrl(payload, result.inquiryId);
+                    statusBox.className = 'p-5 border border-emerald-300 bg-emerald-50 text-emerald-950 text-sm space-y-3';
+                    statusBox.innerHTML = `
+                        <div>
+                            <strong>Quotation Request Recorded!</strong> Reference ID: <strong>${result.inquiryId}</strong>.
+                        </div>
+                        <div>
+                            <a href="${waUrl}" target="_blank" rel="noopener noreferrer"
+                               class="inline-block px-5 py-2.5 bg-zinc-900 text-white text-xs uppercase tracking-widest font-medium hover:bg-zinc-700 transition">
+                               Open WhatsApp to Send Brief &rarr;
+                            </a>
+                        </div>
+                    `;
+                    window.open(waUrl, '_blank', 'noopener,noreferrer');
                     form.reset();
                 } else {
                     statusBox.className = 'p-4 border border-red-300 bg-red-50 text-red-900 text-sm';
@@ -163,7 +263,7 @@
                 statusBox.textContent = 'Network error. Please check your connection.';
             } finally {
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Submit Quotation Query';
+                submitBtn.textContent = 'Submit & Continue to WhatsApp';
             }
         });
     </script>
