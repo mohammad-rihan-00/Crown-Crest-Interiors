@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Admin Portal | Crown & Crest Interiors</title>
+    <title>Admin Portal | Crown &amp; Crest Interiors</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 
@@ -12,13 +12,14 @@
 
     <!-- PIN Login Screen -->
     <div id="loginModal" class="max-w-md mx-auto mt-24 bg-[#121215] border border-neutral-800 p-8 shadow-2xl">
-        <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C] mb-2">Crown & Crest Interiors</p>
+        <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C] mb-2">Crown &amp; Crest Interiors</p>
         <h1 class="text-2xl font-light mb-6">Admin Command Center</h1>
         <label class="block text-xs uppercase tracking-widest text-neutral-400 mb-2">Enter Admin PIN</label>
         <input type="password" id="pinInput" placeholder="Enter Admin PIN"
+            onkeydown="if(event.key==='Enter') unlockAdmin()"
             class="w-full bg-black border border-neutral-700 px-4 py-3 text-sm mb-4 outline-none focus:border-[#C6A87C]" />
         <button onclick="unlockAdmin()"
-            class="w-full py-3 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold">
+            class="w-full py-3 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90 transition">
             Access Client Quotations
         </button>
         <p id="loginError" class="text-xs text-red-400 mt-3 hidden">Incorrect Admin PIN.</p>
@@ -29,10 +30,14 @@
         <div
             class="flex flex-col md:flex-row md:items-center justify-between border-b border-neutral-800 pb-6 mb-8 gap-4">
             <div>
-                <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Crown & Crest Cloud Database</p>
+                <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Crown &amp; Crest Cloud Database</p>
                 <h1 class="text-2xl md:text-3xl font-light mt-1">Client Quotation Queries</h1>
             </div>
-            <div class="flex gap-3">
+            <div class="flex flex-wrap gap-3">
+                <a href="/"
+                    class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-xs uppercase tracking-wider hover:border-[#C6A87C] flex items-center">
+                    View Live Site
+                </a>
                 <button onclick="exportCSV()"
                     class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-xs uppercase tracking-wider hover:border-[#C6A87C]">
                     Export CSV
@@ -44,7 +49,8 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <!-- Stats -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <div class="bg-[#121215] border border-neutral-800 p-5">
                 <span class="text-xs uppercase tracking-widest text-neutral-400">Total Queries</span>
                 <p id="statTotal" class="text-3xl text-[#C6A87C] font-light mt-1">0</p>
@@ -57,6 +63,21 @@
                 <span class="text-xs uppercase tracking-widest text-neutral-400">Latest Inquiry</span>
                 <p id="statLatest" class="text-base text-white font-light mt-2 truncate">—</p>
             </div>
+        </div>
+
+        <!-- Filter & Search -->
+        <div class="flex flex-col sm:flex-row gap-3 mb-6">
+            <input type="text" id="searchInput" oninput="renderLeads()"
+                placeholder="Search by client name, phone, location, or space..."
+                class="flex-1 bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-4 py-2.5 text-sm outline-none" />
+            <select id="statusFilter" onchange="renderLeads()"
+                class="bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-4 py-2.5 text-xs uppercase tracking-wider text-[#C6A87C] outline-none">
+                <option value="ALL">All Statuses</option>
+                <option value="New">New</option>
+                <option value="Contacted">Contacted</option>
+                <option value="Quoted">Quoted</option>
+                <option value="Closed">Closed</option>
+            </select>
         </div>
 
         <div id="queriesContainer" class="space-y-4"></div>
@@ -114,25 +135,45 @@
             fetchLeads();
         }
 
+        function formatWhatsAppPhone(phone) {
+            const digits = (phone || '').replace(/[^0-9]/g, '');
+            return digits.length === 10 ? `91${digits}` : digits;
+        }
+
         function renderLeads() {
             const container = document.getElementById('queriesContainer');
+            const queryText = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
+            const statusVal = document.getElementById('statusFilter')?.value || 'ALL';
+
             document.getElementById('statTotal').textContent = allLeads.length;
             document.getElementById('statNew').textContent = allLeads.filter(l => l.status === 'New').length;
-            document.getElementById('statLatest').textContent = allLeads.length ? `${allLeads[0].name} (${allLeads[0].budget})` : 'No queries yet';
+            document.getElementById('statLatest').textContent = allLeads.length
+                ? `${allLeads[0].name} (${allLeads[0].budget})`
+                : 'No queries yet';
 
-            if (allLeads.length === 0) {
-                container.innerHTML = `<div class="p-12 text-center bg-[#121215] border border-neutral-800 text-neutral-500">No client quotation queries found yet.</div>`;
+            const filtered = allLeads.filter(lead => {
+                const matchesStatus = statusVal === 'ALL' || lead.status === statusVal;
+                const haystack = [
+                    lead.id, lead.name, lead.phone, lead.location, lead.spaceType, lead.budget, lead.notes
+                ].join(' ').toLowerCase();
+                const matchesQuery = !queryText || haystack.includes(queryText);
+                return matchesStatus && matchesQuery;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="p-12 text-center bg-[#121215] border border-neutral-800 text-neutral-500">No matching client quotation queries found.</div>`;
                 return;
             }
 
-            container.innerHTML = allLeads.map(lead => {
-                const cleanPhone = (lead.phone || '').replace(/[^0-9]/g, '');
+            container.innerHTML = filtered.map(lead => {
+                const cleanPhone = formatWhatsAppPhone(lead.phone);
+                const locationText = lead.location || 'Anantapur';
                 const dateFormatted = new Date(lead.submittedAt).toLocaleString('en-IN', {
                     dateStyle: 'medium',
                     timeStyle: 'short'
                 });
                 const waMsg = encodeURIComponent(
-                    `Hello ${lead.name}, this is Crown & Crest Interiors regarding your quotation request (${lead.id}) for your ${lead.spaceType} project.`
+                    `Hello ${lead.name}, this is Crown & Crest Interiors regarding your quotation request (${lead.id}) for your ${lead.spaceType} project in ${locationText}.`
                 );
 
                 return `
@@ -154,7 +195,7 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 text-sm mb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-6 text-sm mb-4">
               <div>
                 <p class="text-[10px] uppercase tracking-widest text-neutral-500">Client Name</p>
                 <p class="text-base font-medium text-white mt-1">${lead.name}</p>
@@ -162,6 +203,10 @@
               <div>
                 <p class="text-[10px] uppercase tracking-widest text-neutral-500">Phone Number</p>
                 <a href="tel:${lead.phone}" class="text-base font-medium text-emerald-400 hover:underline mt-1 block">${lead.phone}</a>
+              </div>
+              <div>
+                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Site Location</p>
+                <p class="text-sm font-medium text-white mt-1">${locationText}</p>
               </div>
               <div>
                 <p class="text-[10px] uppercase tracking-widest text-neutral-500">Space Type</p>
@@ -173,8 +218,14 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap gap-3 pt-2 border-t border-neutral-800">
-              <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank"
+            ${lead.notes ? `
+              <div class="mb-4 px-4 py-2.5 bg-black/60 border border-neutral-800/80 text-xs text-neutral-300">
+                <span class="uppercase tracking-widest text-[10px] text-neutral-500 mr-2">Scope &amp; Notes:</span>${lead.notes}
+              </div>
+            ` : ''}
+
+            <div class="flex flex-wrap gap-3 pt-3 border-t border-neutral-800">
+              <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer"
                  class="px-4 py-2 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-xs uppercase tracking-wider hover:bg-emerald-700/50">
                 WhatsApp Client Now
               </a>
@@ -190,9 +241,17 @@
 
         function exportCSV() {
             if (!allLeads.length) return alert('No leads to export.');
-            const headers = ['ID', 'Date', 'Status', 'Name', 'Phone', 'SpaceType', 'Budget'];
+            const headers = ['ID', 'Date', 'Status', 'Name', 'Phone', 'Location', 'SpaceType', 'Budget', 'Notes'];
             const rows = allLeads.map(l => [
-                l.id, l.submittedAt, l.status, `"${l.name}"`, `"${l.phone}"`, `"${l.spaceType}"`, `"${l.budget}"`
+                l.id,
+                l.submittedAt,
+                l.status,
+                `"${(l.name || '').replace(/"/g, '""')}"`,
+                `"${(l.phone || '').replace(/"/g, '""')}"`,
+                `"${(l.location || 'Anantapur').replace(/"/g, '""')}"`,
+                `"${(l.spaceType || '').replace(/"/g, '""')}"`,
+                `"${(l.budget || '').replace(/"/g, '""')}"`,
+                `"${(l.notes || '').replace(/"/g, '""')}"`
             ]);
             const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
             const blob = new Blob([csv], { type: 'text/csv' });
