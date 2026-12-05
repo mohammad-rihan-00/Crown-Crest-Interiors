@@ -407,16 +407,38 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const raw = localStorage.getItem('cc_google_client');
-            if (!raw) {
+            const rawUser = localStorage.getItem('cc_google_client');
+            if (!rawUser) {
                 window.location.href = '/#quote';
                 return;
             }
-            loggedInClient = JSON.parse(raw);
+
+            loggedInClient = JSON.parse(rawUser);
             document.getElementById('estimatorMain').classList.remove('hidden');
             document.getElementById('clientInfoBadge').classList.remove('hidden');
             document.getElementById('clientNameDisplay').textContent = loggedInClient.name;
             document.getElementById('clientEmailDisplay').textContent = loggedInClient.email;
+
+            // Auto-populate project details filled before login
+            const pendingRaw = sessionStorage.getItem('cc_pending_project_brief');
+            if (pendingRaw) {
+                const brief = JSON.parse(pendingRaw);
+                if (brief.category && CATEGORY_CONFIG[brief.category]) {
+                    selectCategory(brief.category);
+                }
+                if (brief.spaceType) document.getElementById('spaceTypeInput').value = brief.spaceType;
+                if (brief.sqFt) document.getElementById('sqFtInput').value = brief.sqFt;
+                if (brief.location) document.getElementById('locationInput').value = brief.location;
+                if (brief.phone) document.getElementById('exactPhoneInput').value = brief.phone;
+                if (brief.notes) document.getElementById('exactNotesInput').value = brief.notes;
+                if (Array.isArray(brief.workIds) && brief.workIds.length) {
+                    selectedWorkIds = new Set(brief.workIds);
+                    const savedIds = [...selectedWorkIds];
+                    selectCategory(brief.category);
+                    savedIds.forEach(id => toggleWorkType(id));
+                }
+                sessionStorage.removeItem('cc_pending_project_brief');
+            }
         });
     </script>
 </body>

@@ -80,28 +80,121 @@
         </div>
     </section>
 
-    <!-- Quotation Gate Section (No Estimate Shown Before Google Sign-In) -->
-    <section id="quote" class="scroll-mt-20 max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-24">
-        <div class="bg-white border border-zinc-200 p-6 sm:p-12 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)]">
+    <!-- Project Details First -> Login Gate on "Get Quotation" Click -->
+    <section id="quote" class="scroll-mt-20 max-w-4xl mx-auto px-4 sm:px-6 py-14 sm:py-24">
+        <div class="bg-white border border-zinc-200 p-5 sm:p-8 md:p-12 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)]">
             <p class="text-[10px] sm:text-xs uppercase tracking-[0.25em] sm:tracking-[0.3em] text-zinc-500 mb-2 font-medium">
-                Client Portal • Anantapur
+                Project Brief • Anantapur
             </p>
-            <h2 class="font-serif-editorial text-3xl sm:text-4xl md:text-5xl mb-3 text-zinc-900">
-                Sign In to View Estimated Quotations
+            <h2 class="font-serif-editorial text-3xl sm:text-4xl md:text-5xl mb-2.5 text-zinc-900">
+                Tell Us About Your Project
             </h2>
             <p class="text-xs sm:text-sm text-zinc-500 mb-8 leading-relaxed">
-                Sign in with your Google account to unlock category options (Budget Friendly, Balanced Signature, or Premium Bespoke), select your work types, and view an approximate estimate.
+                Choose your preferred finish category, space details, and work scope below. Sign in at the final step to unlock your estimated quotation.
             </p>
 
-            <!-- Google Sign-In Button Mount -->
-            <div class="p-6 bg-zinc-50 border border-zinc-200 flex flex-col items-start gap-4">
-                <div id="googleBtnContainer"></div>
-                <p class="text-[11px] text-zinc-500">
-                    Your sign-in session is recorded for quotation follow-up. No pricing estimates are displayed prior to login.
-                </p>
-            </div>
+            <form id="projectBriefForm" class="space-y-7">
+                <!-- 1. Category Selection -->
+                <div>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-semibold mb-3">
+                        1. Select Finish Category *
+                    </label>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        <button type="button" data-cat="budget" onclick="pickBriefCategory('budget')"
+                            class="brief-cat-card text-left p-4 sm:p-5 border border-zinc-300 bg-zinc-50 hover:border-zinc-900 transition space-y-1.5">
+                            <span class="block text-[10px] uppercase tracking-[0.2em] text-zinc-500">Tier 01</span>
+                            <span class="block font-serif-editorial text-xl sm:text-2xl text-zinc-900">Budget Friendly</span>
+                            <span class="block text-xs text-zinc-600 leading-relaxed">Practical modular finishes &amp; smart space planning.</span>
+                        </button>
 
-            <div id="googleAuthStatus" class="hidden mt-4 p-4 border text-xs sm:text-sm"></div>
+                        <button type="button" data-cat="mid" onclick="pickBriefCategory('mid')"
+                            class="brief-cat-card text-left p-4 sm:p-5 border border-zinc-900 bg-zinc-900 text-white transition space-y-1.5">
+                            <span class="block text-[10px] uppercase tracking-[0.2em] text-amber-300">Tier 02 • Recommended</span>
+                            <span class="block font-serif-editorial text-xl sm:text-2xl text-white">Balanced Signature</span>
+                            <span class="block text-xs text-zinc-300 leading-relaxed">Good-quality BWP/BWR core, soft-close hardware &amp; refined finishes.</span>
+                        </button>
+
+                        <button type="button" data-cat="premium" onclick="pickBriefCategory('premium')"
+                            class="brief-cat-card text-left p-4 sm:p-5 border border-zinc-300 bg-zinc-50 hover:border-zinc-900 transition space-y-1.5">
+                            <span class="block text-[10px] uppercase tracking-[0.2em] text-zinc-500">Tier 03</span>
+                            <span class="block font-serif-editorial text-xl sm:text-2xl text-zinc-900">Premium Bespoke</span>
+                            <span class="block text-xs text-zinc-600 leading-relaxed">Marine-grade boards, high-gloss acrylic/PU &amp; custom lighting.</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. Space & Contact Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5">
+                            2. Property / Space Type *
+                        </label>
+                        <select id="briefSpaceType" required
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 outline-none transition">
+                            <option value="2 BHK Apartment">2 BHK Apartment</option>
+                            <option value="3 BHK Apartment" selected>3 BHK Apartment</option>
+                            <option value="Independent House / Villa">Independent House / Villa</option>
+                            <option value="Duplex Residence">Duplex Residence</option>
+                            <option value="Commercial / Office">Commercial / Office</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5">
+                            3. Approximate Area (sq.ft) *
+                        </label>
+                        <input type="number" id="briefSqFt" required min="150" max="20000" step="50" value="1200"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 outline-none transition" />
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5">
+                            4. Site Location *
+                        </label>
+                        <input type="text" id="briefLocation" required value="Anantapur"
+                            placeholder="Enter site area or locality"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 outline-none transition" />
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5">
+                            5. Phone / WhatsApp Number *
+                        </label>
+                        <input type="tel" id="briefPhone" required autocomplete="tel" inputmode="tel"
+                            placeholder="Enter phone or WhatsApp number"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 outline-none transition" />
+                    </div>
+                </div>
+
+                <!-- 3. Work Types -->
+                <div>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-semibold mb-2.5">
+                        6. Select Work Types Required *
+                    </label>
+                    <div id="briefWorkOptions" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+                </div>
+
+                <!-- 4. Notes -->
+                <div>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5">
+                        7. Additional Project Notes (Optional)
+                    </label>
+                    <textarea id="briefNotes" rows="2"
+                        placeholder="Mention specific rooms, finishes, or possession timeline"
+                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 outline-none transition"></textarea>
+                </div>
+
+                <!-- Final CTA: Triggers Login / Sign Up Gate -->
+                <div class="pt-2">
+                    <button type="submit"
+                        class="w-full min-h-[50px] py-4 bg-zinc-900 text-white font-semibold text-xs uppercase tracking-[0.22em] hover:bg-zinc-700 transition">
+                        Get Quotation &rarr;
+                    </button>
+                    <p class="text-[11px] text-zinc-500 text-center mt-2.5">
+                        Sign in or create an account in the next step to view your estimated quotation.
+                    </p>
+                </div>
+            </form>
         </div>
     </section>
 
@@ -130,14 +223,207 @@
         </a>
     </div>
 
+    <!-- Login / Sign Up Gate Modal (Opens when clicking "Get Quotation") -->
+    <div id="quoteGateModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border border-zinc-200 max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div class="flex items-start justify-between gap-3 border-b border-zinc-200 pb-4">
+                <div>
+                    <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-500 font-medium">Project Details Saved</p>
+                    <h3 class="font-serif-editorial text-2xl sm:text-3xl text-zinc-900 mt-0.5">
+                        Sign In or Sign Up to Get Quotation
+                    </h3>
+                </div>
+                <button type="button" onclick="closeGateModal()" class="text-zinc-500 hover:text-zinc-900 text-xl leading-none p-1">&times;</button>
+            </div>
+
+            <p class="text-xs text-zinc-600 leading-relaxed">
+                Your project requirements are ready. Sign in with Google or email below to unlock your estimated quotation immediately.
+            </p>
+
+            <!-- Google One-Click Sign In / Sign Up -->
+            <div class="p-4 bg-zinc-50 border border-zinc-200 space-y-2">
+                <p class="text-[10px] uppercase tracking-widest text-zinc-500 font-medium">Instant Access</p>
+                <div id="googleGateBtn"></div>
+            </div>
+
+            <div class="relative flex items-center justify-center">
+                <span class="border-t border-zinc-200 w-full"></span>
+                <span class="bg-white px-3 text-[10px] uppercase tracking-widest text-zinc-400">Or Email</span>
+                <span class="border-t border-zinc-200 w-full"></span>
+            </div>
+
+            <!-- Email Sign Up / Sign In Tabs -->
+            <div class="flex gap-2 text-xs">
+                <button type="button" id="gateTabSignup" onclick="setGateAuthMode('signup')"
+                    class="flex-1 py-2 bg-zinc-900 text-white uppercase tracking-wider font-medium">Sign Up</button>
+                <button type="button" id="gateTabLogin" onclick="setGateAuthMode('login')"
+                    class="flex-1 py-2 bg-zinc-100 text-zinc-700 uppercase tracking-wider font-medium">Sign In</button>
+            </div>
+
+            <form id="gateEmailAuthForm" class="space-y-3.5">
+                <div id="gateNameWrap">
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Full Name *</label>
+                    <input type="text" id="gateNameInput" placeholder="Enter your full name"
+                        class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Email Address *</label>
+                    <input type="email" id="gateEmailInput" required placeholder="Enter your email"
+                        class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Password *</label>
+                    <input type="password" id="gatePassInput" required placeholder="Create or enter password"
+                        class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                </div>
+                <p id="gateAuthError" class="hidden text-xs text-red-600"></p>
+                <button type="submit" id="gateEmailSubmitBtn"
+                    class="w-full min-h-[44px] bg-zinc-900 text-white text-xs uppercase tracking-[0.2em] font-semibold hover:bg-zinc-700 transition">
+                    Continue to Quotation &rarr;
+                </button>
+            </form>
+        </div>
+    </div>
+
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script>
-        async function handleGoogleCredentialResponse(response) {
-            const statusEl = document.getElementById('googleAuthStatus');
-            statusEl.classList.remove('hidden');
-            statusEl.className = 'mt-4 p-4 border border-zinc-300 bg-zinc-50 text-zinc-800 text-xs sm:text-sm';
-            statusEl.textContent = 'Signing you in and recording your session...';
+        const GOOGLE_CLIENT_ID_FRONTEND = '763971196871-4p5kftg4ljjdu542ir5pqjmr6l2c13ti.apps.googleusercontent.com';
 
+        const BRIEF_WORKS_BY_TIER = {
+            budget: [
+                { id: 'kitchen_budget', name: 'Modular Kitchen (Standard Laminate & Core)' },
+                { id: 'wardrobe_budget', name: 'Wardrobes & Storage (Clean Laminate Finish)' },
+                { id: 'tv_budget', name: 'TV Unit & Living Wall Panel' },
+                { id: 'ceiling_budget', name: 'False Ceiling & Essential Lighting' },
+                { id: 'turnkey_budget', name: 'Complete Budget Turnkey Package' }
+            ],
+            mid: [
+                { id: 'kitchen_mid', name: 'Modular Kitchen (BWP Core, Quality Laminate/Acrylic & Soft-Close)' },
+                { id: 'wardrobe_mid', name: 'Wardrobes & Loft Storage (Good-Quality Finish & Smooth Channels)' },
+                { id: 'tv_mid', name: 'TV Unit, Feature Wall & Dining Console' },
+                { id: 'ceiling_mid', name: 'False Ceiling with Warm Cove & Profile Lighting' },
+                { id: 'turnkey_mid', name: 'Complete Balanced Signature Turnkey Package' }
+            ],
+            premium: [
+                { id: 'kitchen_prem', name: 'Bespoke Kitchen (Marine Grade, High-Gloss Acrylic/PU & Tandem Hardware)' },
+                { id: 'wardrobe_prem', name: 'Walk-In / Floor-to-Ceiling Wardrobes (Veneer / Premium Finish)' },
+                { id: 'tv_prem', name: 'Architectural TV Wall, Fluted Panels & Custom Lounge Joinery' },
+                { id: 'ceiling_prem', name: 'Custom Multi-Level Ceiling & Architectural Lighting' },
+                { id: 'turnkey_prem', name: 'Complete Premium Bespoke Turnkey Build' }
+            ]
+        };
+
+        let chosenBriefCat = 'mid';
+        let chosenWorkIds = new Set(['turnkey_mid']);
+        let gateAuthMode = 'signup';
+
+        function pickBriefCategory(cat) {
+            chosenBriefCat = cat;
+            chosenWorkIds = new Set([BRIEF_WORKS_BY_TIER[cat][4].id]);
+
+            document.querySelectorAll('.brief-cat-card').forEach(btn => {
+                const active = btn.dataset.cat === cat;
+                btn.className = active
+                    ? 'brief-cat-card text-left p-4 sm:p-5 border border-zinc-900 bg-zinc-900 text-white transition space-y-1.5'
+                    : 'brief-cat-card text-left p-4 sm:p-5 border border-zinc-300 bg-zinc-50 hover:border-zinc-900 transition space-y-1.5';
+                const spans = btn.querySelectorAll('span');
+                spans[0].className = active
+                    ? 'block text-[10px] uppercase tracking-[0.2em] text-amber-300'
+                    : 'block text-[10px] uppercase tracking-[0.2em] text-zinc-500';
+                spans[1].className = active
+                    ? 'block font-serif-editorial text-xl sm:text-2xl text-white'
+                    : 'block font-serif-editorial text-xl sm:text-2xl text-zinc-900';
+                spans[2].className = active
+                    ? 'block text-xs text-zinc-300 leading-relaxed'
+                    : 'block text-xs text-zinc-600 leading-relaxed';
+            });
+
+            renderBriefWorks();
+        }
+
+        function renderBriefWorks() {
+            const list = document.getElementById('briefWorkOptions');
+            const works = BRIEF_WORKS_BY_TIER[chosenBriefCat] || [];
+            list.innerHTML = works.map(w => {
+                const selected = chosenWorkIds.has(w.id);
+                return `
+                    <button type="button" onclick="toggleBriefWork('${w.id}')"
+                        class="text-left p-3.5 border transition flex items-center justify-between gap-3 ${
+                            selected
+                                ? 'border-zinc-900 bg-zinc-900 text-white'
+                                : 'border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-zinc-900'
+                        }">
+                        <span class="text-xs sm:text-sm font-medium">${w.name}</span>
+                        <span class="text-[11px] uppercase tracking-wider shrink-0 ${selected ? 'text-amber-300' : 'text-zinc-500'}">
+                            ${selected ? '✓ Selected' : '+ Add'}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function toggleBriefWork(id) {
+            if (chosenWorkIds.has(id)) {
+                chosenWorkIds.delete(id);
+            } else {
+                chosenWorkIds.add(id);
+            }
+            renderBriefWorks();
+        }
+
+        function savePendingBrief() {
+            const brief = {
+                category: chosenBriefCat,
+                spaceType: document.getElementById('briefSpaceType').value,
+                sqFt: Number(document.getElementById('briefSqFt').value) || 1200,
+                location: document.getElementById('briefLocation').value.trim() || 'Anantapur',
+                phone: document.getElementById('briefPhone').value.trim(),
+                workIds: Array.from(chosenWorkIds),
+                notes: document.getElementById('briefNotes').value.trim()
+            };
+            sessionStorage.setItem('cc_pending_project_brief', JSON.stringify(brief));
+            return brief;
+        }
+
+        function openGateModal() {
+            document.getElementById('quoteGateModal').classList.remove('hidden');
+        }
+
+        function closeGateModal() {
+            document.getElementById('quoteGateModal').classList.add('hidden');
+            document.getElementById('gateAuthError').classList.add('hidden');
+        }
+
+        function setGateAuthMode(mode) {
+            gateAuthMode = mode;
+            const isSignup = mode === 'signup';
+            document.getElementById('gateNameWrap').classList.toggle('hidden', !isSignup);
+            document.getElementById('gateTabSignup').className = isSignup
+                ? 'flex-1 py-2 bg-zinc-900 text-white uppercase tracking-wider font-medium'
+                : 'flex-1 py-2 bg-zinc-100 text-zinc-700 uppercase tracking-wider font-medium';
+            document.getElementById('gateTabLogin').className = !isSignup
+                ? 'flex-1 py-2 bg-zinc-900 text-white uppercase tracking-wider font-medium'
+                : 'flex-1 py-2 bg-zinc-100 text-zinc-700 uppercase tracking-wider font-medium';
+        }
+
+        document.getElementById('projectBriefForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (chosenWorkIds.size === 0) {
+                alert('Please select at least one work type.');
+                return;
+            }
+            savePendingBrief();
+
+            if (localStorage.getItem('cc_google_client')) {
+                window.location.href = '/estimate';
+                return;
+            }
+            openGateModal();
+        });
+
+        async function handleGoogleGateLogin(response) {
+            const errEl = document.getElementById('gateAuthError');
+            errEl.classList.add('hidden');
             try {
                 const res = await fetch('/api/auth/google', {
                     method: 'POST',
@@ -145,53 +431,71 @@
                     body: JSON.stringify({ credential: response.credential })
                 });
                 const data = await res.json();
-
                 if (!res.ok || !data.success) {
-                    statusEl.className = 'mt-4 p-4 border border-red-300 bg-red-50 text-red-900 text-xs sm:text-sm';
-                    statusEl.textContent = data.error || 'Google sign-in failed.';
+                    errEl.textContent = data.error || 'Google sign-in failed.';
+                    errEl.classList.remove('hidden');
                     return;
                 }
-
                 localStorage.setItem('cc_google_client', JSON.stringify(data.client));
-                statusEl.className = 'mt-4 p-4 border border-emerald-300 bg-emerald-50 text-emerald-950 text-xs sm:text-sm';
-                statusEl.innerHTML = `Welcome, <strong>${data.client.name}</strong>. Redirecting to your quotation estimator...`;
                 window.location.href = '/estimate';
             } catch (err) {
-                statusEl.className = 'mt-4 p-4 border border-red-300 bg-red-50 text-red-900 text-xs sm:text-sm';
-                statusEl.textContent = 'Network error during Google sign-in.';
+                errEl.textContent = 'Network error during Google sign-in.';
+                errEl.classList.remove('hidden');
             }
         }
 
-        window.addEventListener('DOMContentLoaded', async () => {
-            // If already logged in, send directly to /estimate
-            const existing = localStorage.getItem('cc_google_client');
-            if (existing) {
-                window.location.href = '/estimate';
+        document.getElementById('gateEmailAuthForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errEl = document.getElementById('gateAuthError');
+            errEl.classList.add('hidden');
+            const brief = savePendingBrief();
+
+            const payload = {
+                email: document.getElementById('gateEmailInput').value.trim(),
+                password: document.getElementById('gatePassInput').value
+            };
+            if (gateAuthMode === 'signup') {
+                payload.name = document.getElementById('gateNameInput').value.trim();
+                payload.phone = brief.phone || 'Not provided';
+                if (!payload.name) {
+                    errEl.textContent = 'Please enter your full name to sign up.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+            }
+
+            const url = gateAuthMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                errEl.textContent = data.error || 'Authentication failed.';
+                errEl.classList.remove('hidden');
                 return;
             }
 
-            let clientId = '763971196871-4p5kftg4ljjdu542ir5pqjmr6l2c13ti.apps.googleusercontent.com';
-            try {
-                const cfgRes = await fetch('/api/auth/google-config');
-                const cfg = await cfgRes.json();
-                if (cfg.clientId) clientId = cfg.clientId;
-            } catch (e) {}
+            localStorage.setItem('cc_google_client', JSON.stringify({
+                name: data.user.name,
+                email: data.user.email
+            }));
+            window.location.href = '/estimate';
+        });
 
-            if (!clientId) {
-                const container = document.getElementById('googleBtnContainer');
-                container.innerHTML = `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2">Google Sign-In is not configured yet. Add <code>GOOGLE_CLIENT_ID</code> to your server environment variables.</p>`;
-                return;
-            }
-
+        window.addEventListener('DOMContentLoaded', () => {
+            renderBriefWorks();
             const initGoogle = () => {
                 if (window.google && window.google.accounts && window.google.accounts.id) {
                     window.google.accounts.id.initialize({
-                        client_id: clientId,
-                        callback: handleGoogleCredentialResponse
+                        client_id: GOOGLE_CLIENT_ID_FRONTEND,
+                        callback: handleGoogleGateLogin
                     });
                     window.google.accounts.id.renderButton(
-                        document.getElementById('googleBtnContainer'),
-                        { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular' }
+                        document.getElementById('googleGateBtn'),
+                        { theme: 'outline', size: 'large', text: 'continue_with', width: 320 }
                     );
                 } else {
                     setTimeout(initGoogle, 150);
