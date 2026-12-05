@@ -2,7 +2,6 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
-const https = require('https');
 const path = require('path');
 const fs = require('fs');
 
@@ -36,7 +35,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Connect to MongoDB Atlas Cloud Vault (with short timeout to avoid blocking)
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 })
     .then(() => console.log('✅ Connected to MongoDB Atlas Cloud Vault'))
-    .catch(err => console.error('❌ MongoDB Connection Error (non‑blocking):', err.message));
+    .catch(err => console.error('❌ MongoDB Connection Error (non-blocking):', err.message));
 
 // Mongoose Schema & Model for Quotation Inquiries
 const inquirySchema = new mongoose.Schema({
@@ -45,8 +44,10 @@ const inquirySchema = new mongoose.Schema({
     status: { type: String, default: 'New' },
     name: { type: String, required: true },
     phone: { type: String, required: true },
+    location: { type: String, default: 'Anantapur' },
     spaceType: { type: String, required: true },
-    budget: { type: String, required: true }
+    budget: { type: String, required: true },
+    notes: { type: String, default: '' }
 });
 
 const Inquiry = mongoose.model('Inquiry', inquirySchema);
@@ -60,69 +61,80 @@ const transporter = nodemailer.createTransport({
     }
 });
 
+function buildClientWhatsAppLink(inquiry) {
+    const digitsOnly = String(inquiry.phone || '').replace(/\D/g, '');
+    const normalizedPhone = digitsOnly.length === 10 ? `91${digitsOnly}` : digitsOnly;
+    const text = `Hello ${inquiry.name}, thank you for contacting Crown & Crest Interiors regarding your ${inquiry.spaceType} project in ${inquiry.location}.`;
+    return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+}
+
 // WhatsApp Alert Handler
 function sendWhatsAppAlert(newQuery) {
     try {
-        console.log(`[WHATSAPP ALERT]: Lead ${newQuery.id} recorded for ${newQuery.name} (${newQuery.phone})`);
-        // If integrating with a WhatsApp API provider (e.g. CallMeBot, Twilio), trigger request here
+        const waLink = buildClientWhatsAppLink(newQuery);
+        console.log(`[WHATSAPP ALERT]: Lead ${newQuery.id} recorded for ${newQuery.name} (${newQuery.phone}) | Chat: ${waLink}`);
+        return waLink;
     } catch (err) {
         console.error('[WHATSAPP ALERT ERROR]:', err);
+        return null;
     }
 }
-
 
 // 1. PUBLIC API: Client submits a Quotation Query
 app.post('/api/inquiries', async (req, res) => {
     try {
-        const { name, phone, spaceType, budget } = req.body;
+        const { name, phone, spaceType, budget, location, notes } = req.body;
 
         if (!name || !phone || !spaceType || !budget) {
-            return res.status(400).json({ success: false, error: 'All 4 fields are required.' });
+            return res.status(400).json({ success: false, error: 'Name, phone, space type, and budget are required.' });
         }
 
         const newQuery = new Inquiry({
             id: `CC-${Math.floor(100000 + Math.random() * 900000)}`,
-            name: name.trim(),
-            phone: phone.trim(),
-            spaceType: spaceType.trim(),
-            budget: budget.trim()
+            name: String(name).trim(),
+            phone: String(phone).trim(),
+            location: location ? String(location).trim() : 'Anantapur',
+            spaceType: String(spaceType).trim(),
+            budget: String(budget).trim(),
+            notes: notes ? String(notes).trim() : ''
         });
 
         await newQuery.save();
         console.log(`[NEW QUOTATION SAVED] ${newQuery.id} | ${newQuery.name} | ${newQuery.spaceType}`);
 
-        // Fire Instant Email Alert
-        const mailOptions = {
-            from: ADMIN_EMAIL,
-            to: ADMIN_EMAIL,
-            subject: `🚨 New Lead: ${newQuery.name} (${newQuery.spaceType} - ${newQuery.budget})`,
-            text: `You have received a new client quotation query!\n\n` +
-                `Reference ID: ${newQuery.id}\n` +
-                `Client Name: ${newQuery.name}\n` +
-                `Phone Number: ${newQuery.phone}\n` +
-                `Space Type: ${newQuery.spaceType}\n` +
-                `Budget: ${newQuery.budget}\n\n` +
-                `Open your admin panel to reply.`
-        };
+        const clientWaLink = sendWhatsAppAlert(newQuery);
 
-        transporter.sendMail(mailOptions, (err, info) => {
-            if (err) console.error('[EMAIL ALERT ERROR]:', err);
-            else console.log('[EMAIL ALERT SENT]:', info.response);
-        });
+        // Fire Instant Email Alert (only if credentials are configured)
+        if (ADMIN_EMAIL && GMAIL_APP_PASSWORD) {
+            const mailOptions = {
+                from: ADMIN_EMAIL,
+                to: ADMIN_EMAIL,
+                subject: `🚨 New Lead: ${newQuery.name} (${newQuery.spaceType} - ${newQuery.budget})`,
+                text:
+                    `You have received a new client quotation query!\n\n` +
+                    `Reference ID: ${newQuery.id}\n` +
+                    `Client Name: ${newQuery.name}\n` +
+                    `Phone Number: ${newQuery.phone}\n` +
+                    `Site Location: ${newQuery.location}\n` +
+                    `Space Type: ${newQuery.spaceType}\n` +
+                    `Budget: ${newQuery.budget}\n` +
+                    (newQuery.notes ? `Notes: ${newQuery.notes}\n` : '') +
+                    (clientWaLink ? `Reply on WhatsApp: ${clientWaLink}\n` : '') +
+                    `\nOpen your admin panel to manage this lead.`
+            };
 
-        // Fire Instant WhatsApp Alert
-        try {
-            sendWhatsAppAlert(newQuery);
-        } catch (waErr) {
-            console.error('[WHATSAPP ALERT ERROR]:', waErr);
+            transporter.sendMail(mailOptions, (err, info) => {
+                if (err) console.error('[EMAIL ALERT ERROR]:', err);
+                else console.log('[EMAIL ALERT SENT]:', info.response);
+            });
         }
 
         res.status(201).json({
             success: true,
             inquiryId: newQuery.id,
+            whatsappUrl: clientWaLink,
             message: 'Quotation request submitted successfully.'
         });
-
     } catch (err) {
         console.error(err);
         res.status(500).json({ success: false, error: 'Server error saving quotation.' });
