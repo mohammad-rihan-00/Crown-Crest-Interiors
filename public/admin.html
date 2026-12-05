@@ -93,6 +93,31 @@
             </div>
             <div id="clientsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
+
+        <!-- Google Client Accounts & Login Activity -->
+        <div id="googleClientsSection" class="mt-12 pt-8 border-t border-neutral-800 space-y-8">
+            <div>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Google Sign-In Records</p>
+                        <h2 class="text-xl md:text-2xl font-light mt-1">Logged-In Client Accounts</h2>
+                    </div>
+                    <span id="statGoogleAccounts" class="text-xs uppercase tracking-widest text-neutral-400">0 Accounts</span>
+                </div>
+                <div id="googleAccountsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <div>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Session Audit</p>
+                        <h3 class="text-lg md:text-xl font-light mt-1">Recent Login Logs</h3>
+                    </div>
+                    <span id="statLoginLogs" class="text-xs uppercase tracking-widest text-neutral-400">0 Logins</span>
+                </div>
+                <div id="loginLogsContainer" class="bg-[#121215] border border-neutral-800 divide-y divide-neutral-800"></div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -342,6 +367,100 @@
             await _baseFetchLeads();
             if (savedPin) {
                 await fetchClients();
+            }
+        };
+    </script>
+
+    <script>
+        let googleAccounts = [];
+        let googleLoginLogs = [];
+
+        async function fetchGoogleClientData() {
+            if (!savedPin) return;
+            const res = await fetch('/api/admin/google-clients', {
+                headers: { 'x-admin-pin': savedPin }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                googleAccounts = data.accounts || [];
+                googleLoginLogs = data.logs || [];
+                renderGoogleAccounts();
+                renderLoginLogs();
+            }
+        }
+
+        function renderGoogleAccounts() {
+            const container = document.getElementById('googleAccountsContainer');
+            document.getElementById('statGoogleAccounts').textContent = `${googleAccounts.length} Accounts`;
+
+            if (!googleAccounts.length) {
+                container.innerHTML = `<div class="p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2">No Google client logins recorded yet.</div>`;
+                return;
+            }
+
+            container.innerHTML = googleAccounts.map(acc => {
+                const lastLogin = acc.lastLoginAt
+                    ? new Date(acc.lastLoginAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                    : '—';
+                return `
+                    <div class="bg-[#121215] border border-neutral-800 p-5 flex items-start justify-between gap-4">
+                        <div class="flex items-start gap-3 min-w-0">
+                            ${acc.picture
+                                ? `<img src="${acc.picture}" alt="${acc.name}" class="w-10 h-10 rounded-full border border-neutral-700 shrink-0 object-cover" />`
+                                : `<div class="w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 flex items-center justify-center text-xs text-[#C6A87C] shrink-0">${(acc.name || 'C').charAt(0).toUpperCase()}</div>`
+                            }
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-white truncate">${acc.name}</p>
+                                <p class="text-xs text-neutral-300 truncate">${acc.email}</p>
+                                <p class="text-[11px] text-neutral-500 mt-1">Last login: ${lastLogin}</p>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 bg-neutral-900 border border-neutral-700 text-[11px] text-[#C6A87C] shrink-0">
+                            ${acc.loginCount || 1} ${(acc.loginCount || 1) === 1 ? 'Login' : 'Logins'}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderLoginLogs() {
+            const container = document.getElementById('loginLogsContainer');
+            document.getElementById('statLoginLogs').textContent = `${googleLoginLogs.length} Recent Logins`;
+
+            if (!googleLoginLogs.length) {
+                container.innerHTML = `<div class="p-6 text-center text-neutral-500 text-xs">No login events recorded yet.</div>`;
+                return;
+            }
+
+            container.innerHTML = googleLoginLogs.map(log => {
+                const ts = log.loggedInAt
+                    ? new Date(log.loggedInAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                    : '—';
+                return `
+                    <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                            <span class="font-medium text-white">${log.name}</span>
+                            <span class="text-neutral-400 ml-2">${log.email}</span>
+                        </div>
+                        <span class="text-neutral-400 font-mono text-[11px]">${ts}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        const _origUnlockAdmin = unlockAdmin;
+        unlockAdmin = async function () {
+            await _origUnlockAdmin();
+            if (savedPin) {
+                await fetchGoogleClientData();
+            }
+        };
+
+        const _origFetchLeads = fetchLeads;
+        fetchLeads = async function () {
+            await _origFetchLeads();
+            if (savedPin) {
+                await fetchGoogleClientData();
             }
         };
     </script>

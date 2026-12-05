@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Estimated Quotations | Crown &amp; Crest Interiors</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #FAFAFA;
+            color: #18181B;
+        }
+        .font-serif-editorial {
+            font-family: 'Cormorant Garamond', serif;
+        }
+    </style>
+</head>
+
+<body class="antialiased min-h-screen bg-[#FAFAFA] text-zinc-900">
+
+    <!-- Top Bar with Log Out Option -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-zinc-200">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+            <a href="/" class="flex flex-col shrink-0">
+                <span class="font-serif-editorial text-lg sm:text-2xl tracking-[0.15em] uppercase text-zinc-900 font-medium leading-none">
+                    Crown &amp; Crest
+                </span>
+                <span class="text-[8px] sm:text-[10px] tracking-[0.25em] text-zinc-500 uppercase mt-1 leading-none">
+                    Estimated Quotations
+                </span>
+            </a>
+
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div id="clientInfoBadge" class="hidden sm:block text-right text-xs">
+                    <p id="clientNameDisplay" class="font-medium text-zinc-900"></p>
+                    <p id="clientEmailDisplay" class="text-[11px] text-zinc-500"></p>
+                </div>
+                <a href="/about" class="text-[11px] uppercase tracking-widest text-zinc-600 hover:text-zinc-900 whitespace-nowrap">
+                    About &amp; Quality
+                </a>
+                <button type="button" onclick="logoutClient()"
+                    class="px-4 py-2 bg-zinc-900 text-white text-[11px] uppercase tracking-[0.16em] font-medium hover:bg-zinc-700 transition whitespace-nowrap">
+                    Log Out
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main id="estimatorMain" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
+        <div>
+            <p class="text-[10px] sm:text-xs uppercase tracking-[0.28em] text-zinc-500 font-medium mb-2">
+                Signed-In Estimation Workspace • Anantapur
+            </p>
+            <h1 class="font-serif-editorial text-3xl sm:text-5xl text-zinc-900 font-normal">
+                Select Your Interior Category &amp; Work Types
+            </h1>
+        </div>
+
+        <!-- Step 1: Choose Category -->
+        <section class="space-y-4">
+            <h2 class="text-xs uppercase tracking-[0.22em] text-zinc-700 font-semibold">1. Choose Client Category</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button type="button" data-cat="budget" onclick="selectCategory('budget')"
+                    class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Tier 01</p>
+                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Budget Friendly</h3>
+                    <p class="text-xs text-zinc-600 leading-relaxed">
+                        Practical, clean modular finishes with smart space planning and cost-conscious material choices.
+                    </p>
+                </button>
+
+                <button type="button" data-cat="mid" onclick="selectCategory('mid')"
+                    class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium">Tier 02 • Recommended</p>
+                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Balanced Signature</h3>
+                    <p class="text-xs text-zinc-600 leading-relaxed">
+                        Upgraded good-quality materials, BWP/BWR core options, soft-close hardware, and refined finishes.
+                    </p>
+                </button>
+
+                <button type="button" data-cat="premium" onclick="selectCategory('premium')"
+                    class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-800 font-semibold">Tier 03</p>
+                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Premium Bespoke</h3>
+                    <p class="text-xs text-zinc-600 leading-relaxed">
+                        Top-notch marine-grade boards, high-end acrylic/PU/veneer finishes, heavy hardware, and custom lighting.
+                    </p>
+                </button>
+            </div>
+        </section>
+
+        <!-- Step 2: Property Details & Work Type Options -->
+        <section id="workTypeSection" class="hidden bg-white border border-zinc-200 p-6 sm:p-8 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-200 pb-4">
+                <div>
+                    <p id="selectedCategoryLabel" class="text-[10px] uppercase tracking-[0.24em] text-zinc-500 font-semibold"></p>
+                    <h2 class="font-serif-editorial text-2xl sm:text-3xl text-zinc-900">2. Select Work Types &amp; Space Details</h2>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Property Type</label>
+                    <select id="spaceTypeInput" onchange="calculateEstimate()"
+                        class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none">
+                        <option value="2 BHK Apartment">2 BHK Apartment</option>
+                        <option value="3 BHK Apartment" selected>3 BHK Apartment</option>
+                        <option value="Independent House / Villa">Independent House / Villa</option>
+                        <option value="Commercial / Office">Commercial / Office</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Approx. Area (sq.ft)</label>
+                    <input type="number" id="sqFtInput" min="150" max="15000" step="50" value="1200" oninput="calculateEstimate()"
+                        class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Site Location</label>
+                    <input type="text" id="locationInput" value="Anantapur"
+                        class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-semibold mb-3">
+                    Work Types for This Category (Select one or more)
+                </label>
+                <div id="workOptionsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </div>
+
+            <!-- Step 3: Estimated Quotation Output -->
+            <div id="estimateOutput" class="pt-6 border-t border-zinc-200 space-y-5">
+                <div class="p-5 sm:p-6 bg-zinc-50 border border-zinc-200 space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-500 font-medium">Estimated Quotation</p>
+                    <p id="estimateRangeText" class="font-serif-editorial text-3xl sm:text-4xl text-zinc-900">Select work types above</p>
+                    <p id="estimateBreakdownText" class="text-xs text-zinc-600"></p>
+                    <p class="text-[11px] text-zinc-500 pt-1">
+                        * This is an approximate number based on standard room allowances and selected category. If you want an exact quotation, send an exact quotation request below.
+                    </p>
+                </div>
+
+                <!-- Exact Quotation Request Form -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">
+                            Your Phone / WhatsApp Number *
+                        </label>
+                        <input type="tel" id="exactPhoneInput" required placeholder="Enter phone or WhatsApp number"
+                            class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">
+                            Extra Notes / Floor Plan Details (Optional)
+                        </label>
+                        <input type="text" id="exactNotesInput" placeholder="e.g., Ready for site visit this week"
+                            class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <button type="button" onclick="sendExactQuotationRequest()" id="exactQuoteBtn"
+                        class="px-7 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.22em] font-semibold hover:bg-zinc-700 transition">
+                        Send Exact Quotation Request &rarr;
+                    </button>
+                </div>
+
+                <div id="exactRequestStatus" class="hidden p-4 border text-sm"></div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const CATEGORY_CONFIG = {
+            budget: {
+                label: 'Budget Friendly',
+                multiplier: 1.0,
+                works: [
+                    { id: 'kitchen_budget', name: 'Modular Kitchen (Standard Laminate & Core)', base: 145000 },
+                    { id: 'wardrobe_budget', name: 'Wardrobes & Storage (Clean Laminate Finish)', base: 130000 },
+                    { id: 'tv_budget', name: 'TV Unit & Living Wall Panel (Compact)', base: 65000 },
+                    { id: 'ceiling_budget', name: 'False Ceiling & Essential Spot Lighting', base: 85000 },
+                    { id: 'turnkey_budget', name: 'Complete Budget Turnkey Package', base: 420000 }
+                ]
+            },
+            mid: {
+                label: 'Balanced Signature',
+                multiplier: 1.35,
+                works: [
+                    { id: 'kitchen_mid', name: 'Modular Kitchen (BWP Core, Quality Laminate/Acrylic & Soft-Close)', base: 215000 },
+                    { id: 'wardrobe_mid', name: 'Wardrobes & Loft Storage (Good-Quality Finish & Smooth Channels)', base: 185000 },
+                    { id: 'tv_mid', name: 'TV Unit, Feature Wall & Dining Console', base: 110000 },
+                    { id: 'ceiling_mid', name: 'False Ceiling with Warm Cove & Profile Lighting', base: 125000 },
+                    { id: 'turnkey_mid', name: 'Complete Balanced Signature Turnkey Package', base: 640000 }
+                ]
+            },
+            premium: {
+                label: 'Premium Bespoke',
+                multiplier: 1.85,
+                works: [
+                    { id: 'kitchen_prem', name: 'Bespoke Kitchen (Marine Grade, High-Gloss Acrylic/PU & Tandem Hardware)', base: 340000 },
+                    { id: 'wardrobe_prem', name: 'Walk-In / Floor-to-Ceiling Wardrobes (Veneer / Premium Finish)', base: 290000 },
+                    { id: 'tv_prem', name: 'Architectural TV Wall, Fluted Panels & Custom Lounge Joinery', base: 180000 },
+                    { id: 'ceiling_prem', name: 'Custom Multi-Level Ceiling & Architectural Lighting', base: 195000 },
+                    { id: 'turnkey_prem', name: 'Complete Premium Bespoke Turnkey Build', base: 980000 }
+                ]
+            }
+        };
+
+        let activeCategory = null;
+        let selectedWorkIds = new Set();
+        let lastApproxMin = 0;
+        let lastApproxMax = 0;
+        let loggedInClient = null;
+
+        function logoutClient() {
+            localStorage.removeItem('cc_google_client');
+            window.location.href = '/';
+        }
+
+        function selectCategory(catKey) {
+            activeCategory = catKey;
+            selectedWorkIds = new Set();
+
+            document.querySelectorAll('.cat-card').forEach(card => {
+                const isSelected = card.dataset.cat === catKey;
+                card.className = isSelected
+                    ? 'cat-card text-left p-6 bg-zinc-900 text-white border border-zinc-900 transition space-y-2'
+                    : 'cat-card text-left p-6 bg-white text-zinc-900 border border-zinc-300 hover:border-zinc-900 transition space-y-2';
+                card.querySelectorAll('p, h3').forEach(el => {
+                    if (isSelected) {
+                        el.classList.remove('text-zinc-500', 'text-zinc-600', 'text-zinc-800', 'text-amber-700', 'text-zinc-900');
+                        el.classList.add('text-zinc-200');
+                    }
+                });
+                if (isSelected) {
+                    card.querySelector('h3').className = 'font-serif-editorial text-2xl text-white';
+                } else {
+                    const idx = ['budget', 'mid', 'premium'].indexOf(card.dataset.cat);
+                    const tags = card.querySelectorAll('p');
+                    if (tags[0]) tags[0].className = idx === 1
+                        ? 'text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium'
+                        : 'text-[10px] uppercase tracking-[0.2em] text-zinc-500';
+                    card.querySelector('h3').className = 'font-serif-editorial text-2xl text-zinc-900';
+                    if (tags[1]) tags[1].className = 'text-xs text-zinc-600 leading-relaxed';
+                }
+            });
+
+            const config = CATEGORY_CONFIG[catKey];
+            document.getElementById('workTypeSection').classList.remove('hidden');
+            document.getElementById('selectedCategoryLabel').textContent = `Selected Category: ${config.label}`;
+
+            const listEl = document.getElementById('workOptionsList');
+            listEl.innerHTML = config.works.map(w => `
+                <button type="button" data-work-id="${w.id}" onclick="toggleWorkType('${w.id}')"
+                    class="work-opt text-left p-4 border border-zinc-300 bg-zinc-50 hover:border-zinc-900 transition flex items-start justify-between gap-3">
+                    <span class="text-sm font-medium text-zinc-900">${w.name}</span>
+                    <span class="work-check text-xs uppercase tracking-wider text-zinc-500 shrink-0">+ Select</span>
+                </button>
+            `).join('');
+
+            calculateEstimate();
+        }
+
+        function toggleWorkType(workId) {
+            if (selectedWorkIds.has(workId)) {
+                selectedWorkIds.delete(workId);
+            } else {
+                selectedWorkIds.add(workId);
+            }
+
+            document.querySelectorAll('.work-opt').forEach(btn => {
+                const id = btn.dataset.workId;
+                const active = selectedWorkIds.has(id);
+                btn.className = active
+                    ? 'work-opt text-left p-4 border border-zinc-900 bg-zinc-900 text-white transition flex items-start justify-between gap-3'
+                    : 'work-opt text-left p-4 border border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-zinc-900 transition flex items-start justify-between gap-3';
+                const labelSpan = btn.querySelector('span:first-child');
+                const checkSpan = btn.querySelector('.work-check');
+                labelSpan.className = active ? 'text-sm font-medium text-white' : 'text-sm font-medium text-zinc-900';
+                checkSpan.className = active ? 'work-check text-xs uppercase tracking-wider text-amber-300 shrink-0' : 'work-check text-xs uppercase tracking-wider text-zinc-500 shrink-0';
+                checkSpan.textContent = active ? '✓ Selected' : '+ Select';
+            });
+
+            calculateEstimate();
+        }
+
+        function calculateEstimate() {
+            const rangeEl = document.getElementById('estimateRangeText');
+            const breakdownEl = document.getElementById('estimateBreakdownText');
+
+            if (!activeCategory || selectedWorkIds.size === 0) {
+                rangeEl.textContent = 'Select one or more work types';
+                breakdownEl.textContent = '';
+                lastApproxMin = 0;
+                lastApproxMax = 0;
+                return;
+            }
+
+            const config = CATEGORY_CONFIG[activeCategory];
+            const sqFt = Math.max(150, Number(document.getElementById('sqFtInput').value) || 1000);
+            const areaFactor = sqFt / 1000;
+
+            let baseSum = 0;
+            const chosenNames = [];
+            config.works.forEach(w => {
+                if (selectedWorkIds.has(w.id)) {
+                    baseSum += w.base;
+                    chosenNames.push(w.name);
+                }
+            });
+
+            const approxCenter = Math.round(baseSum * areaFactor);
+            lastApproxMin = Math.round(approxCenter * 0.9);
+            lastApproxMax = Math.round(approxCenter * 1.12);
+
+            rangeEl.textContent = `₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')}`;
+            breakdownEl.textContent = `${config.label} • ${sqFt} sq.ft • ${chosenNames.length} work item(s) selected`;
+        }
+
+        async function sendExactQuotationRequest() {
+            if (!activeCategory || selectedWorkIds.size === 0) {
+                alert('Please choose a category and at least one work type first.');
+                return;
+            }
+
+            const phone = document.getElementById('exactPhoneInput').value.trim();
+            if (!phone) {
+                alert('Please enter your phone or WhatsApp number for the exact quotation.');
+                return;
+            }
+
+            const btn = document.getElementById('exactQuoteBtn');
+            const statusBox = document.getElementById('exactRequestStatus');
+            btn.disabled = true;
+            btn.textContent = 'Sending Request...';
+
+            const config = CATEGORY_CONFIG[activeCategory];
+            const chosenWorks = config.works
+                .filter(w => selectedWorkIds.has(w.id))
+                .map(w => w.name);
+
+            const payload = {
+                clientName: loggedInClient.name,
+                clientEmail: loggedInClient.email,
+                phone,
+                location: document.getElementById('locationInput').value.trim() || 'Anantapur',
+                spaceType: document.getElementById('spaceTypeInput').value,
+                categoryLabel: config.label,
+                workTypes: chosenWorks,
+                sqFt: Number(document.getElementById('sqFtInput').value) || 1000,
+                approxMin: lastApproxMin,
+                approxMax: lastApproxMax,
+                notes: document.getElementById('exactNotesInput').value.trim()
+            };
+
+            try {
+                const res = await fetch('/api/quotations/exact-request', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+
+                statusBox.classList.remove('hidden');
+                if (result.success) {
+                    const waText = encodeURIComponent(
+                        `*EXACT QUOTATION REQUEST (${result.inquiryId})*\n` +
+                        `Client: ${payload.clientName} (${payload.clientEmail})\n` +
+                        `Phone: ${payload.phone}\n` +
+                        `Location: ${payload.location}\n` +
+                        `Space: ${payload.spaceType} (${payload.sqFt} sq.ft)\n` +
+                        `Category: ${payload.categoryLabel}\n` +
+                        `Work Types: ${chosenWorks.join(', ')}\n` +
+                        `Approx Estimate Shown: ₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')}`
+                    );
+                    const waUrl = `https://wa.me/917981103495?text=${waText}`;
+
+                    statusBox.className = 'p-4 border border-emerald-300 bg-emerald-50 text-emerald-950 text-sm space-y-3';
+                    statusBox.innerHTML = `
+                        <div>
+                            <strong>Exact Quotation Request Sent!</strong> Reference ID: <strong>${result.inquiryId}</strong>. Our team will prepare an exact quote after site details/measurement.
+                        </div>
+                        <a href="${waUrl}" target="_blank" rel="noopener noreferrer"
+                           class="inline-block px-4 py-2 bg-zinc-900 text-white text-xs uppercase tracking-widest font-medium">
+                            Open WhatsApp with Request &rarr;
+                        </a>
+                    `;
+                } else {
+                    statusBox.className = 'p-4 border border-red-300 bg-red-50 text-red-900 text-sm';
+                    statusBox.textContent = result.error || 'Could not send request.';
+                }
+            } catch (err) {
+                statusBox.classList.remove('hidden');
+                statusBox.className = 'p-4 border border-red-300 bg-red-50 text-red-900 text-sm';
+                statusBox.textContent = 'Network error while sending request.';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Send Exact Quotation Request →';
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const raw = localStorage.getItem('cc_google_client');
+            if (!raw) {
+                window.location.href = '/#quote';
+                return;
+            }
+            loggedInClient = JSON.parse(raw);
+            document.getElementById('estimatorMain').classList.remove('hidden');
+            document.getElementById('clientInfoBadge').classList.remove('hidden');
+            document.getElementById('clientNameDisplay').textContent = loggedInClient.name;
+            document.getElementById('clientEmailDisplay').textContent = loggedInClient.email;
+        });
+    </script>
+</body>
+
+</html>

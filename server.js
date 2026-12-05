@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
 const path = require('path');
 const fs = require('fs');
 
@@ -17,6 +18,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const ADMIN_PIN = process.env.ADMIN_PIN || '2026';
 const JWT_SECRET = process.env.JWT_SECRET || 'change_this_jwt_secret_in_env';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 // ==========================================
 // CONFIGURATION (loaded from .env / environment variables)
@@ -337,6 +340,188 @@ app.get('/api/admin/clients', async (req, res) => {
     } catch (err) {
         res.status(500).json({ success: false, error: 'Database error' });
     }
+});
+
+// Track Google-authenticated client profiles
+const clientAccountSchema = new mongoose.Schema({
+    googleSub: { type: String, required: true, unique: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    picture: { type: String, default: '' },
+    loginCount: { type: Number, default: 1 },
+    lastLoginAt: { type: Date, default: Date.now },
+    createdAt: { type: Date, default: Date.now }
+});
+
+// Log every sign-in event
+const loginLogSchema = new mongoose.Schema({
+    googleSub: { type: String, required: true },
+    email: { type: String, required: true },
+    name: { type: String, required: true },
+    loggedInAt: { type: Date, default: Date.now },
+    userAgent: { type: String, default: '' }
+});
+
+const ClientAccount = mongoose.model('ClientAccount', clientAccountSchema);
+const LoginLog = mongoose.model('LoginLog', loginLogSchema);
+
+// Provide configured Google Client ID to frontend
+app.get('/api/auth/google-config', (req, res) => {
+    res.json({ clientId: GOOGLE_CLIENT_ID });
+});
+
+// Verify Google ID token, save profile + login record, and return client session data
+app.post('/api/auth/google', async (req, res) => {
+    try {
+        const { credential } = req.body;
+        if (!credential) {
+            return res.status(400).json({ success: false, error: 'Missing Google credential.' });
+        }
+        if (!GOOGLE_CLIENT_ID) {
+            return res.status(500).json({ success: false, error: 'GOOGLE_CLIENT_ID is not configured on the server.' });
+        }
+
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: GOOGLE_CLIENT_ID
+        });
+        const payload = ticket.getPayload();
+        if (!payload || !payload.email) {
+            return res.status(401).json({ success: false, error: 'Invalid Google token payload.' });
+        }
+
+        const account = await ClientAccount.findOneAndUpdate(
+            { googleSub: payload.sub },
+            {
+                $set: {
+                    email: payload.email.toLowerCase(),
+                    name: payload.name || payload.email.split('@')[0],
+                    picture: payload.picture || '',
+                    lastLoginAt: new Date()
+                },
+                $inc: { loginCount: 1 }
+            },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+
+        await LoginLog.create({
+            googleSub: account.googleSub,
+            email: account.email,
+            name: account.name,
+            userAgent: req.get('user-agent') || ''
+        });
+
+        res.json({
+            success: true,
+            client: {
+                googleSub: account.googleSub,
+                name: account.name,
+                email: account.email,
+                picture: account.picture,
+                loginCount: account.loginCount,
+                lastLoginAt: account.lastLoginAt
+            }
+        });
+    } catch (err) {
+        console.error('[GOOGLE AUTH ERROR]:', err.message);
+        res.status(401).json({ success: false, error: 'Google sign-in verification failed.' });
+    }
+});
+
+// Send exact quotation request after estimation
+app.post('/api/quotations/exact-request', async (req, res) => {
+    try {
+        const {
+            clientName,
+            clientEmail,
+            phone,
+            location,
+            spaceType,
+            categoryLabel,
+            workTypes,
+            sqFt,
+            approxMin,
+            approxMax,
+            notes
+        } = req.body;
+
+        if (!clientName || !phone || !categoryLabel) {
+            return res.status(400).json({ success: false, error: 'Name, phone, and category are required.' });
+        }
+
+        const workSummary = Array.isArray(workTypes) && workTypes.length
+            ? workTypes.join(', ')
+            : 'General Interior Scope';
+
+        const budgetRangeText = approxMin && approxMax
+            ? `Approx ₹${Number(approxMin).toLocaleString('en-IN')} – ₹${Number(approxMax).toLocaleString('en-IN')}`
+            : 'Exact Quote Requested';
+
+        const newQuery = new Inquiry({
+            id: `CC-${Math.floor(100000 + Math.random() * 900000)}`,
+            name: String(clientName).trim(),
+            phone: String(phone).trim(),
+            location: location ? String(location).trim() : 'Anantapur',
+            spaceType: `${spaceType || 'Residential'} (${sqFt || 1000} sq.ft) — ${categoryLabel}`,
+            budget: budgetRangeText,
+            notes: [`Work: ${workSummary}`, clientEmail ? `Email: ${clientEmail}` : '', notes ? `Notes: ${notes}` : '']
+                .filter(Boolean)
+                .join(' | ')
+        });
+
+        await newQuery.save();
+
+        if (ADMIN_EMAIL && GMAIL_APP_PASSWORD) {
+            const mailOptions = {
+                from: ADMIN_EMAIL,
+                to: ADMIN_EMAIL,
+                subject: `📋 Exact Quote Request: ${newQuery.name} (${categoryLabel})`,
+                text:
+                    `A signed-in client requested an exact quotation!\n\n` +
+                    `Reference ID: ${newQuery.id}\n` +
+                    `Client Name: ${newQuery.name}\n` +
+                    `Email: ${clientEmail || 'N/A'}\n` +
+                    `Phone: ${newQuery.phone}\n` +
+                    `Location: ${newQuery.location}\n` +
+                    `Space & Area: ${newQuery.spaceType}\n` +
+                    `Category: ${categoryLabel}\n` +
+                    `Work Types: ${workSummary}\n` +
+                    `Approx Range Shown: ${budgetRangeText}\n` +
+                    (notes ? `Notes: ${notes}\n` : '')
+            };
+            transporter.sendMail(mailOptions, (err) => {
+                if (err) console.error('[EXACT QUOTE EMAIL ERROR]:', err);
+            });
+        }
+
+        res.status(201).json({
+            success: true,
+            inquiryId: newQuery.id,
+            message: 'Exact quotation request recorded.'
+        });
+    } catch (err) {
+        console.error('[EXACT QUOTE ERROR]:', err);
+        res.status(500).json({ success: false, error: 'Could not submit exact quotation request.' });
+    }
+});
+
+// Admin endpoints for Google-logged-in clients & login logs
+app.get('/api/admin/google-clients', async (req, res) => {
+    const pin = req.headers['x-admin-pin'];
+    if (pin !== ADMIN_PIN) {
+        return res.status(401).json({ success: false, error: 'Invalid Admin PIN' });
+    }
+    try {
+        const accounts = await ClientAccount.find().sort({ lastLoginAt: -1 });
+        const logs = await LoginLog.find().sort({ loggedInAt: -1 }).limit(50);
+        res.json({ success: true, accounts, logs });
+    } catch (err) {
+        res.status(500).json({ success: false, error: 'Database error' });
+    }
+});
+
+app.get('/estimate', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'estimate.html'));
 });
 
 app.get('/admin', (req, res) => {
