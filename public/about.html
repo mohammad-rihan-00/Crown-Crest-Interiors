@@ -373,6 +373,56 @@
             }
         }
     </style>
+    <style>
+      body {
+        overflow-x: hidden;
+        padding-bottom: 72px;
+      }
+      @media (min-width: 768px) {
+        body {
+          padding-bottom: 0;
+        }
+      }
+      @media (max-width: 640px) {
+        header {
+          padding: 1rem 4%;
+        }
+        .brand-title {
+          font-size: 1.15rem;
+          letter-spacing: 0.14em;
+        }
+        .brand-sub {
+          font-size: 0.5rem;
+          letter-spacing: 0.18em;
+        }
+        nav {
+          gap: 0.65rem;
+        }
+        nav a.nav-link {
+          font-size: 0.65rem;
+          letter-spacing: 0.1em;
+        }
+        .btn-dark {
+          padding: 0.65rem 0.9rem;
+          font-size: 0.62rem;
+          letter-spacing: 0.12em;
+        }
+        .spec-tabs {
+          flex-direction: column;
+        }
+        .spec-tab {
+          width: 100%;
+          text-align: left;
+        }
+        .spec-list li {
+          flex-direction: column;
+          gap: 0.2rem;
+        }
+        .spec-list li span:last-child {
+          text-align: left;
+        }
+      }
+    </style>
 </head>
 
 <body>

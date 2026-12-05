@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Crown & Crest Interiors | Architecture & Bespoke Turnkey Build — Anantapur</title>
+    <title>Crown &amp; Crest Interiors | Architecture &amp; Bespoke Turnkey Build — Anantapur</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link
         href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
@@ -14,6 +14,7 @@
             font-family: 'Plus Jakarta Sans', sans-serif;
             background-color: #FAFAFA;
             color: #18181B;
+            overflow-x: hidden;
         }
 
         .font-serif-editorial {
@@ -22,52 +23,57 @@
     </style>
 </head>
 
-<body class="antialiased selection:bg-zinc-900 selection:text-white">
+<body class="antialiased selection:bg-zinc-900 selection:text-white pb-20 md:pb-0">
 
     <!-- Navbar -->
-    <header class="fixed top-0 inset-x-0 z-50 bg-white/90 backdrop-blur-md border-b border-zinc-200">
-        <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-            <a href="/" class="flex flex-col">
-                <span class="font-serif-editorial text-2xl tracking-[0.18em] uppercase text-zinc-900 font-medium">Crown &amp; Crest</span>
-                <span class="text-[10px] tracking-[0.35em] text-zinc-500 uppercase">Interiors &amp; Architecture</span>
+    <header class="fixed top-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-b border-zinc-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
+            <a href="/" class="flex flex-col shrink-0">
+                <span class="font-serif-editorial text-lg sm:text-2xl tracking-[0.14em] sm:tracking-[0.18em] uppercase text-zinc-900 font-medium leading-none">
+                    Crown &amp; Crest
+                </span>
+                <span class="text-[8px] sm:text-[10px] tracking-[0.22em] sm:tracking-[0.35em] text-zinc-500 uppercase mt-1 leading-none">
+                    Interiors &amp; Architecture
+                </span>
             </a>
-            <nav class="flex items-center gap-6 md:gap-8">
+            <nav class="flex items-center gap-3 sm:gap-7">
                 <a href="/about"
-                    class="text-[11px] uppercase tracking-[0.18em] text-zinc-700 hover:text-zinc-900 font-medium transition">
-                    About &amp; Quality
+                    class="text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.18em] text-zinc-700 hover:text-zinc-900 font-medium transition whitespace-nowrap">
+                    About
                 </a>
                 <a href="#quote"
-                    class="px-5 py-2.5 bg-zinc-900 text-white font-medium text-xs uppercase tracking-widest hover:bg-zinc-700 transition">
-                    Get Quotation
+                    class="px-3.5 py-2 sm:px-5 sm:py-2.5 bg-zinc-900 text-white font-medium text-[10px] sm:text-xs uppercase tracking-[0.14em] sm:tracking-widest hover:bg-zinc-700 transition whitespace-nowrap">
+                    Get Quote
                 </a>
             </nav>
         </div>
     </header>
 
     <!-- Hero Section -->
-    <section class="relative min-h-screen flex items-center pt-20 overflow-hidden bg-white">
+    <section class="relative min-h-[88svh] sm:min-h-screen flex items-center pt-16 sm:pt-20 overflow-hidden bg-white">
         <div class="absolute inset-0 z-0">
             <img src="/hero-bg.jpg"
-                class="w-full h-full object-cover opacity-65 scale-105" alt="Luxury Interior" />
-            <div class="absolute inset-0 bg-gradient-to-r from-white/75 via-white/45 to-transparent"></div>
-            <div class="absolute inset-0 bg-gradient-to-t from-[#FAFAFA]/80 via-transparent to-white/20"></div>
+                class="w-full h-full object-cover object-center opacity-60 sm:opacity-65 scale-105" alt="Luxury Interior" />
+            <div class="absolute inset-0 bg-gradient-to-b sm:bg-gradient-to-r from-white/85 via-white/60 sm:via-white/45 to-white/40 sm:to-transparent"></div>
+            <div class="absolute inset-0 bg-gradient-to-t from-[#FAFAFA]/90 via-transparent to-white/25"></div>
         </div>
-        <div class="relative z-10 max-w-7xl mx-auto px-6 py-24">
-            <p class="text-xs uppercase tracking-[0.35em] text-zinc-500 mb-4 font-medium">Anantapur • Architecture • Interiors •
-                Turnkey Build</p>
-            <h1 class="font-serif-editorial text-5xl md:text-7xl font-normal leading-[1.08] max-w-4xl mb-6 text-zinc-900">
+        <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-24 w-full">
+            <p class="text-[10px] sm:text-xs uppercase tracking-[0.22em] sm:tracking-[0.35em] text-zinc-600 mb-3 sm:mb-4 font-medium">
+                Anantapur • Architecture • Interiors • Turnkey Build
+            </p>
+            <h1 class="font-serif-editorial text-4xl sm:text-6xl md:text-7xl font-normal leading-[1.08] max-w-4xl mb-4 sm:mb-6 text-zinc-900">
                 Building timeless spaces defined by quiet luxury.
             </h1>
-            <p class="text-zinc-600 max-w-2xl text-base md:text-lg font-light leading-relaxed mb-10">
+            <p class="text-zinc-600 max-w-2xl text-sm sm:text-base md:text-lg font-light leading-relaxed mb-7 sm:mb-10">
                 Unified architecture, bespoke interior design, and precision execution under one accountable roof.
             </p>
-            <div class="flex flex-wrap items-center gap-4">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 max-w-md sm:max-w-none">
                 <a href="#quote"
-                    class="inline-block px-8 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.25em] font-semibold hover:bg-zinc-700 transition">
+                    class="text-center px-6 py-3.5 sm:px-8 sm:py-4 bg-zinc-900 text-white text-[11px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-[0.25em] font-semibold hover:bg-zinc-700 transition">
                     Request Project Quotation
                 </a>
                 <a href="/about"
-                    class="inline-block px-8 py-4 bg-white/85 border border-zinc-300 text-zinc-900 text-xs uppercase tracking-[0.25em] font-medium hover:border-zinc-900 transition">
+                    class="text-center px-6 py-3.5 sm:px-8 sm:py-4 bg-white/90 border border-zinc-300 text-zinc-900 text-[11px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-[0.25em] font-medium hover:border-zinc-900 transition">
                     Our Standards &amp; Ideas
                 </a>
             </div>
@@ -75,49 +81,61 @@
     </section>
 
     <!-- Quotation Form Section -->
-    <section id="quote" class="max-w-3xl mx-auto px-6 py-24">
-        <div class="bg-white border border-zinc-200 p-8 md:p-12 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)]">
-            <p class="text-xs uppercase tracking-[0.3em] text-zinc-500 mb-2 font-medium">Instant Estimate • Anantapur</p>
-            <h2 class="font-serif-editorial text-3xl md:text-5xl mb-3 text-zinc-900">Request a Quotation</h2>
-            <p class="text-xs md:text-sm text-zinc-500 mb-8">
+    <section id="quote" class="scroll-mt-20 max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-24">
+        <div class="bg-white border border-zinc-200 p-5 sm:p-8 md:p-12 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)]">
+            <p class="text-[10px] sm:text-xs uppercase tracking-[0.25em] sm:tracking-[0.3em] text-zinc-500 mb-2 font-medium">
+                Instant Estimate • Anantapur
+            </p>
+            <h2 class="font-serif-editorial text-3xl sm:text-4xl md:text-5xl mb-2.5 sm:mb-3 text-zinc-900">
+                Request a Quotation
+            </h2>
+            <p class="text-xs sm:text-sm text-zinc-500 mb-6 sm:mb-8 leading-relaxed">
                 Enter your details below. Your inquiry is logged with a studio reference ID and ready to send directly to our WhatsApp desk.
             </p>
 
-            <form id="quotationForm" class="space-y-6">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <form id="quotationForm" class="space-y-5 sm:space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                     <div>
-                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">1. Your Full Name *</label>
-                        <input type="text" name="name" required placeholder="e.g., Rahul Reddy"
-                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5 sm:mb-2">
+                            1. Your Full Name *
+                        </label>
+                        <input type="text" name="name" required autocomplete="name" placeholder="e.g., Rahul Reddy"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition rounded-none" />
                     </div>
 
                     <div>
-                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">2. Phone / WhatsApp Number *</label>
-                        <input type="tel" name="phone" required placeholder="e.g., +91 98765 43210"
-                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5 sm:mb-2">
+                            2. Phone / WhatsApp Number *
+                        </label>
+                        <input type="tel" name="phone" required autocomplete="tel" inputmode="tel" placeholder="e.g., +91 98765 43210"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition rounded-none" />
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                     <div>
-                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">3. Property / Space Type *</label>
-                        <input type="text" name="spaceType" required
-                            placeholder="e.g., 3 BHK Villa, 2 BHK Flat, Commercial Office"
-                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5 sm:mb-2">
+                            3. Property / Space Type *
+                        </label>
+                        <input type="text" name="spaceType" required placeholder="e.g., 3 BHK Villa, 2 BHK Flat, Office"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition rounded-none" />
                     </div>
 
                     <div>
-                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">4. Site Location *</label>
-                        <input type="text" name="location" required value="Anantapur"
-                            placeholder="e.g., Tapovanam, Anantapur"
-                            class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition" />
+                        <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5 sm:mb-2">
+                            4. Site Location *
+                        </label>
+                        <input type="text" name="location" required value="Anantapur" placeholder="e.g., Tapovanam, Anantapur"
+                            class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition rounded-none" />
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">5. Estimated Budget *</label>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5 sm:mb-2">
+                        5. Estimated Budget *
+                    </label>
                     <select name="budget" required
-                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3.5 text-sm text-zinc-900 outline-none transition">
+                        class="w-full min-h-[46px] bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 outline-none transition rounded-none">
                         <option value="" disabled selected>Select your estimated budget range</option>
                         <option value="₹5 Lakh – ₹10 Lakh">₹5 Lakh – ₹10 Lakh</option>
                         <option value="₹10 Lakh – ₹20 Lakh">₹10 Lakh – ₹20 Lakh</option>
@@ -129,45 +147,76 @@
 
                 <!-- Scope Selection Pills -->
                 <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2.5">6. Scope of Work (Optional)</label>
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">
+                        6. Scope of Work (Optional)
+                    </label>
                     <div id="scopePills" class="flex flex-wrap gap-2">
                         <button type="button" data-scope="Complete Turnkey Interiors"
-                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-900 bg-zinc-900 text-white transition">✓ Complete Turnkey</button>
+                            class="scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-900 bg-zinc-900 text-white transition">
+                            ✓ Complete Turnkey
+                        </button>
                         <button type="button" data-scope="Modular Kitchen"
-                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ Modular Kitchen</button>
+                            class="scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">
+                            + Modular Kitchen
+                        </button>
                         <button type="button" data-scope="Wardrobes & Storage"
-                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ Wardrobes</button>
+                            class="scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">
+                            + Wardrobes
+                        </button>
                         <button type="button" data-scope="TV Unit & Living"
-                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ TV Unit &amp; Living</button>
+                            class="scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">
+                            + TV Unit &amp; Living
+                        </button>
                         <button type="button" data-scope="False Ceiling & Lighting"
-                            class="scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">+ False Ceiling</button>
+                            class="scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition">
+                            + False Ceiling
+                        </button>
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-2">7. Additional Requirements (Optional)</label>
-                    <textarea name="notes" rows="2"
+                    <label class="block text-[11px] uppercase tracking-widest text-zinc-700 font-medium mb-1.5 sm:mb-2">
+                        7. Additional Requirements (Optional)
+                    </label>
+                    <textarea name="notes" rows="3"
                         placeholder="e.g., Floor area in sq.ft, preferred finishes (Acrylic, BWP Marine Ply), or target possession date"
-                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition"></textarea>
+                        class="w-full bg-zinc-50 border border-zinc-300 focus:border-zinc-900 focus:bg-white px-4 py-3 text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition rounded-none"></textarea>
                 </div>
 
                 <button type="submit" id="submitBtn"
-                    class="w-full py-4 bg-zinc-900 text-white font-semibold text-xs uppercase tracking-[0.25em] hover:bg-zinc-700 transition">
+                    class="w-full min-h-[48px] py-4 bg-zinc-900 text-white font-semibold text-xs uppercase tracking-[0.2em] sm:tracking-[0.25em] hover:bg-zinc-700 transition">
                     Submit &amp; Continue to WhatsApp
                 </button>
 
-                <div id="statusBox" class="hidden p-5 border text-sm space-y-3"></div>
+                <div id="statusBox" class="hidden p-4 sm:p-5 border text-sm space-y-3"></div>
             </form>
         </div>
     </section>
 
     <!-- Footer -->
-    <footer class="border-t border-zinc-200 py-10 text-center text-xs text-zinc-500 bg-white">
-        <p>© 2026 Crown &amp; Crest Interiors, Anantapur. All Rights Reserved. |
-            <a href="/about" class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">About &amp; Quality</a> |
+    <footer class="border-t border-zinc-200 py-8 sm:py-10 px-4 text-center text-xs text-zinc-500 bg-white leading-relaxed">
+        <p>© 2026 Crown &amp; Crest Interiors, Anantapur. All Rights Reserved.</p>
+        <p class="mt-2">
+            <a href="/about" class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">About &amp; Quality</a>
+            <span class="mx-2">|</span>
+            <a href="https://wa.me/917981103495" target="_blank" rel="noopener noreferrer" class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">WhatsApp Studio</a>
+            <span class="mx-2">|</span>
             <a href="/admin" class="text-zinc-700 hover:text-zinc-900 underline underline-offset-4">Admin Login</a>
         </p>
     </footer>
+
+    <!-- Sticky Mobile Action Bar -->
+    <div class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200 px-3 py-2.5 flex items-center gap-2.5">
+        <a href="https://wa.me/917981103495?text=Hello%20Crown%20%26%20Crest%20Interiors%2C%20I%20would%20like%20to%20discuss%20an%20interior%20project%20in%20Anantapur."
+            target="_blank" rel="noopener noreferrer"
+            class="flex-1 min-h-[42px] flex items-center justify-center border border-zinc-900 text-zinc-900 text-[11px] uppercase tracking-[0.16em] font-semibold">
+            WhatsApp
+        </a>
+        <a href="#quote"
+            class="flex-1 min-h-[42px] flex items-center justify-center bg-zinc-900 text-white text-[11px] uppercase tracking-[0.16em] font-semibold">
+            Get Quote
+        </a>
+    </div>
 
     <script>
         const form = document.getElementById('quotationForm');
@@ -175,17 +224,16 @@
         const submitBtn = document.getElementById('submitBtn');
         const selectedScopes = new Set(['Complete Turnkey Interiors']);
 
-        // Toggle scope pills
         document.querySelectorAll('.scope-pill').forEach(btn => {
             btn.addEventListener('click', () => {
                 const scope = btn.dataset.scope;
                 if (selectedScopes.has(scope)) {
                     selectedScopes.delete(scope);
-                    btn.className = 'scope-pill px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition';
+                    btn.className = 'scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-300 bg-zinc-50 text-zinc-700 hover:border-zinc-900 transition';
                     btn.textContent = `+ ${scope.replace(' Interiors', '')}`;
                 } else {
                     selectedScopes.add(scope);
-                    btn.className = 'scope-pill px-3.5 py-2 text-xs border border-zinc-900 bg-zinc-900 text-white transition';
+                    btn.className = 'scope-pill min-h-[40px] px-3.5 py-2 text-xs border border-zinc-900 bg-zinc-900 text-white transition';
                     btn.textContent = `✓ ${scope.replace(' Interiors', '')}`;
                 }
             });
@@ -239,14 +287,14 @@
                 statusBox.classList.remove('hidden');
                 if (result.success) {
                     const waUrl = buildStudioWhatsAppUrl(payload, result.inquiryId);
-                    statusBox.className = 'p-5 border border-emerald-300 bg-emerald-50 text-emerald-950 text-sm space-y-3';
+                    statusBox.className = 'p-4 sm:p-5 border border-emerald-300 bg-emerald-50 text-emerald-950 text-sm space-y-3';
                     statusBox.innerHTML = `
                         <div>
                             <strong>Quotation Request Recorded!</strong> Reference ID: <strong>${result.inquiryId}</strong>.
                         </div>
                         <div>
                             <a href="${waUrl}" target="_blank" rel="noopener noreferrer"
-                               class="inline-block px-5 py-2.5 bg-zinc-900 text-white text-xs uppercase tracking-widest font-medium hover:bg-zinc-700 transition">
+                               class="inline-block w-full sm:w-auto text-center px-5 py-3 bg-zinc-900 text-white text-xs uppercase tracking-widest font-medium hover:bg-zinc-700 transition">
                                Open WhatsApp to Send Brief &rarr;
                             </a>
                         </div>
