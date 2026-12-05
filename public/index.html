@@ -93,6 +93,64 @@
                 Enter your details below. Your inquiry is logged with a studio reference ID and ready to send directly to our WhatsApp desk.
             </p>
 
+            <!-- Ballpark Estimator & Sign-In Gate -->
+            <div class="mb-8 p-5 sm:p-6 bg-zinc-50 border border-zinc-200 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-200 pb-3">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-500 font-medium">Ballpark Turnkey Estimator</p>
+                        <h3 class="font-serif-editorial text-2xl text-zinc-900">Preview Your Approximate Range</h3>
+                    </div>
+                    <span id="authBadge" class="text-[11px] uppercase tracking-wider text-zinc-600">
+                        Guest Preview • <button type="button" onclick="openAuthModal('login')" class="underline text-zinc-900 font-medium">Sign In / Sign Up</button>
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Rooms / Layout</label>
+                        <select id="estRooms" onchange="recalcBallpark()"
+                            class="w-full min-h-[44px] bg-white border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none">
+                            <option value="1BHK">1BHK</option>
+                            <option value="2BHK">2BHK</option>
+                            <option value="3BHK" selected>3BHK</option>
+                            <option value="4BHK / Villa">4BHK / Villa</option>
+                            <option value="Commercial Space">Commercial Space</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Approx. Area (sq.ft)</label>
+                        <input type="number" id="estSqFt" min="200" max="15000" step="50" value="1200" oninput="recalcBallpark()"
+                            class="w-full min-h-[44px] bg-white border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none" />
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Finish Standard</label>
+                        <select id="estTier" onchange="recalcBallpark()"
+                            class="w-full min-h-[44px] bg-white border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none">
+                            <option value="Essential Laminate">Essential Laminate</option>
+                            <option value="Premium Acrylic & BWP" selected>Premium Acrylic &amp; BWP</option>
+                            <option value="Luxury Turnkey">Luxury Turnkey</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-widest text-zinc-500">Estimated Turnkey Ballpark Range</p>
+                        <p id="ballparkRange" class="font-serif-editorial text-2xl sm:text-3xl text-zinc-900">₹22,20,000 – ₹29,40,000</p>
+                        <p class="text-[11px] text-zinc-500">Indicative estimate only; final quote is confirmed after site measurement.</p>
+                    </div>
+
+                    <button type="button" onclick="requestDetailedQuotation()"
+                        class="px-5 py-3 bg-zinc-900 text-white text-[11px] uppercase tracking-[0.18em] font-medium hover:bg-zinc-700 transition shrink-0">
+                        Get Detailed Quotation &rarr;
+                    </button>
+                </div>
+
+                <div id="detailedQuoteBox" class="hidden p-4 bg-white border border-zinc-300 text-xs text-zinc-800 space-y-2"></div>
+            </div>
+
             <form id="quotationForm" class="space-y-5 sm:space-y-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                     <div>
@@ -314,6 +372,196 @@
                 submitBtn.textContent = 'Submit & Continue to WhatsApp';
             }
         });
+    </script>
+
+    <!-- Sign Up / Sign In Modal -->
+    <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div class="bg-white border border-zinc-200 max-w-md w-full p-6 sm:p-8 space-y-5">
+            <div class="flex items-center justify-between border-b border-zinc-200 pb-3">
+                <h3 id="authModalTitle" class="font-serif-editorial text-2xl text-zinc-900">Sign In for Detailed Quote</h3>
+                <button type="button" onclick="closeAuthModal()" class="text-zinc-500 hover:text-zinc-900 text-lg">&times;</button>
+            </div>
+
+            <div class="flex gap-2 text-xs">
+                <button type="button" id="tabLogin" onclick="switchAuthMode('login')" class="flex-1 py-2 bg-zinc-900 text-white uppercase tracking-wider">Sign In</button>
+                <button type="button" id="tabSignup" onclick="switchAuthMode('signup')" class="flex-1 py-2 bg-zinc-100 text-zinc-700 uppercase tracking-wider">Sign Up</button>
+            </div>
+
+            <form id="authForm" class="space-y-4">
+                <div id="signupFields" class="hidden space-y-4">
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Full Name *</label>
+                        <input type="text" id="authName" class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Phone / WhatsApp *</label>
+                        <input type="tel" id="authPhone" class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Email Address *</label>
+                    <input type="email" id="authEmail" required class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Password *</label>
+                    <input type="password" id="authPassword" required class="w-full min-h-[42px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                </div>
+                <p id="authError" class="hidden text-xs text-red-600"></p>
+                <button type="submit" id="authSubmitBtn" class="w-full min-h-[44px] bg-zinc-900 text-white text-xs uppercase tracking-[0.2em] font-semibold">
+                    Continue
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let authMode = 'login';
+        let clientToken = localStorage.getItem('cc_client_token') || '';
+        let clientProfile = JSON.parse(localStorage.getItem('cc_client_user') || 'null');
+
+        const TIER_RATES = {
+            'Essential Laminate': [1350, 1750],
+            'Premium Acrylic & BWP': [1850, 2450],
+            'Luxury Turnkey': [2600, 3500]
+        };
+
+        function recalcBallpark() {
+            const sqFt = Math.max(200, Number(document.getElementById('estSqFt').value) || 1000);
+            const tier = document.getElementById('estTier').value;
+            const [lowRate, highRate] = TIER_RATES[tier] || TIER_RATES['Premium Acrylic & BWP'];
+            const minVal = Math.round(sqFt * lowRate);
+            const maxVal = Math.round(sqFt * highRate);
+            document.getElementById('ballparkRange').textContent =
+                `₹${minVal.toLocaleString('en-IN')} – ₹${maxVal.toLocaleString('en-IN')}`;
+        }
+
+        function updateAuthBadge() {
+            const badge = document.getElementById('authBadge');
+            if (clientProfile && clientToken) {
+                badge.innerHTML = `Signed in as <strong class="text-zinc-900">${clientProfile.name}</strong> • <button type="button" onclick="signOutClient()" class="underline text-zinc-600">Sign Out</button>`;
+            } else {
+                badge.innerHTML = `Guest Preview • <button type="button" onclick="openAuthModal('login')" class="underline text-zinc-900 font-medium">Sign In / Sign Up</button>`;
+            }
+        }
+
+        function signOutClient() {
+            clientToken = '';
+            clientProfile = null;
+            localStorage.removeItem('cc_client_token');
+            localStorage.removeItem('cc_client_user');
+            updateAuthBadge();
+            document.getElementById('detailedQuoteBox').classList.add('hidden');
+        }
+
+        function openAuthModal(mode) {
+            switchAuthMode(mode);
+            document.getElementById('authModal').classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('authModal').classList.add('hidden');
+            document.getElementById('authError').classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const isSignup = mode === 'signup';
+            document.getElementById('signupFields').classList.toggle('hidden', !isSignup);
+            document.getElementById('authModalTitle').textContent = isSignup
+                ? 'Create Account for Detailed Quote'
+                : 'Sign In for Detailed Quote';
+            document.getElementById('tabLogin').className = isSignup
+                ? 'flex-1 py-2 bg-zinc-100 text-zinc-700 uppercase tracking-wider'
+                : 'flex-1 py-2 bg-zinc-900 text-white uppercase tracking-wider';
+            document.getElementById('tabSignup').className = isSignup
+                ? 'flex-1 py-2 bg-zinc-900 text-white uppercase tracking-wider'
+                : 'flex-1 py-2 bg-zinc-100 text-zinc-700 uppercase tracking-wider';
+        }
+
+        document.getElementById('authForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errEl = document.getElementById('authError');
+            errEl.classList.add('hidden');
+
+            const payload = {
+                email: document.getElementById('authEmail').value.trim(),
+                password: document.getElementById('authPassword').value
+            };
+            if (authMode === 'signup') {
+                payload.name = document.getElementById('authName').value.trim();
+                payload.phone = document.getElementById('authPhone').value.trim();
+            }
+
+            const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                errEl.textContent = data.error || 'Authentication failed.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            clientToken = data.token;
+            clientProfile = data.user;
+            localStorage.setItem('cc_client_token', clientToken);
+            localStorage.setItem('cc_client_user', JSON.stringify(clientProfile));
+            updateAuthBadge();
+            closeAuthModal();
+            requestDetailedQuotation();
+        });
+
+        async function requestDetailedQuotation() {
+            if (!clientToken) {
+                openAuthModal('login');
+                return;
+            }
+
+            const box = document.getElementById('detailedQuoteBox');
+            const res = await fetch('/api/quotations/estimate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${clientToken}`
+                },
+                body: JSON.stringify({
+                    roomConfig: document.getElementById('estRooms').value,
+                    sqFt: Number(document.getElementById('estSqFt').value) || 1000,
+                    finishTier: document.getElementById('estTier').value,
+                    phone: clientProfile?.phone || document.querySelector('input[name="phone"]')?.value || '',
+                    location: document.querySelector('input[name="location"]')?.value || 'Anantapur',
+                    spaceType: document.querySelector('input[name="spaceType"]')?.value || 'Residential',
+                    notes: document.querySelector('textarea[name="notes"]')?.value || ''
+                })
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                box.classList.remove('hidden');
+                box.textContent = data.error || 'Could not generate detailed estimate.';
+                return;
+            }
+
+            const m = data.breakdown.milestones;
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div class="font-semibold text-zinc-900">Detailed Estimate Locked — Ref: ${data.inquiryId}</div>
+                <div>Indicative Range (${data.breakdown.areaSqFt} sq.ft • ${data.breakdown.finishTier}): <strong>₹${data.breakdown.minEstimate.toLocaleString('en-IN')} – ₹${data.breakdown.maxEstimate.toLocaleString('en-IN')}</strong></div>
+                <div class="pt-1 border-t border-zinc-200 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div>30% Advance: <strong>₹${m.advance30.toLocaleString('en-IN')}</strong></div>
+                    <div>30% Design: <strong>₹${m.design30.toLocaleString('en-IN')}</strong></div>
+                    <div>30% Execution: <strong>₹${m.execution30.toLocaleString('en-IN')}</strong></div>
+                    <div>10% Handover: <strong>₹${m.handover10.toLocaleString('en-IN')}</strong></div>
+                </div>
+            `;
+        }
+
+        recalcBallpark();
+        updateAuthBadge();
     </script>
 </body>
 

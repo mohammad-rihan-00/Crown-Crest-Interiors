@@ -81,6 +81,18 @@
         </div>
 
         <div id="queriesContainer" class="space-y-4"></div>
+
+        <!-- Registered Client Accounts (Authenticated Estimate Users) -->
+        <div class="mt-12 pt-8 border-t border-neutral-800">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Client Accounts</p>
+                    <h2 class="text-xl md:text-2xl font-light mt-1">Signed-In Quotation Users</h2>
+                </div>
+                <span id="statClients" class="text-xs uppercase tracking-widest text-neutral-400">0 Registered Accounts</span>
+            </div>
+            <div id="clientsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
     </div>
 
     <script>
@@ -260,6 +272,78 @@
             a.download = 'crown-and-crest-quotations.csv';
             a.click();
         }
+    </script>
+
+    <script>
+        let allClients = [];
+
+        async function fetchClients() {
+            const res = await fetch('/api/admin/clients', {
+                headers: { 'x-admin-pin': savedPin }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                allClients = data.clients || [];
+                renderClients();
+            }
+        }
+
+        function renderClients() {
+            const container = document.getElementById('clientsContainer');
+            document.getElementById('statClients').textContent = `${allClients.length} Registered Accounts`;
+
+            if (!allClients.length) {
+                container.innerHTML = `<div class="p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2">No client accounts registered yet.</div>`;
+                return;
+            }
+
+            container.innerHTML = allClients.map(client => {
+                const joined = client.createdAt
+                    ? new Date(client.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                    : '—';
+                const cleanPhone = formatWhatsAppPhone(client.phone);
+                const waMsg = encodeURIComponent(
+                    `Hello ${client.name}, this is Crown & Crest Interiors. We received your account and detailed quotation request.`
+                );
+
+                return `
+                    <div class="bg-[#121215] border border-neutral-800 p-5 flex flex-col justify-between gap-4">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <p class="text-base font-medium text-white">${client.name}</p>
+                                <span class="text-[11px] text-neutral-400">${joined}</span>
+                            </div>
+                            <p class="text-xs text-neutral-300">${client.email}</p>
+                            <p class="text-xs text-emerald-400 mt-1">${client.phone || 'No phone provided'}</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 pt-3 border-t border-neutral-800">
+                            <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer"
+                               class="px-3.5 py-1.5 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-[11px] uppercase tracking-wider hover:bg-emerald-700/50">
+                                WhatsApp Client
+                            </a>
+                            ${client.phone ? `<a href="tel:${client.phone}" class="px-3.5 py-1.5 bg-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider hover:bg-neutral-700">Call</a>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Hook client loading into existing unlockAdmin() and fetchLeads()
+        const _baseUnlockAdmin = unlockAdmin;
+        unlockAdmin = async function () {
+            await _baseUnlockAdmin();
+            if (savedPin) {
+                await fetchClients();
+            }
+        };
+
+        const _baseFetchLeads = fetchLeads;
+        fetchLeads = async function () {
+            await _baseFetchLeads();
+            if (savedPin) {
+                await fetchClients();
+            }
+        };
     </script>
 </body>
 
