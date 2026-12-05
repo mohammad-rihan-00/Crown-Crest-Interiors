@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>About &amp; Craftsmanship | Crown &amp; Crest Interiors — Anantapur</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Montserrat:wght@300;400;500;600&display=swap"
+        rel="stylesheet" />
+    <style>
+        :root {
+            --bg-primary: #FAF9F6;
+            --bg-secondary: #E9E1D3;
+            --text-dark: #171717;
+            --text-muted: #5C554E;
+            --accent-gold: #B89A62;
+            --accent-walnut: #694A35;
+            --border-subtle: rgba(23, 23, 23, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-dark);
+            font-family: 'Montserrat', sans-serif;
+            line-height: 1.7;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Navigation */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5rem 5%;
+            background: var(--bg-primary);
+            border-bottom: 1px solid var(--border-subtle);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .brand {
+            text-decoration: none;
+            color: var(--text-dark);
+        }
+
+        .brand-title {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1.45rem;
+            letter-spacing: 0.18em;
+            font-weight: 500;
+            display: block;
+        }
+
+        .brand-sub {
+            font-size: 0.58rem;
+            letter-spacing: 0.25em;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            display: block;
+            margin-top: 2px;
+        }
+
+        nav {
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+        }
+
+        nav a.nav-link {
+            text-decoration: none;
+            color: var(--text-dark);
+            font-size: 0.72rem;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        nav a.nav-link:hover,
+        nav a.nav-link.active {
+            color: var(--accent-gold);
+        }
+
+        .btn-dark {
+            background: var(--text-dark);
+            color: var(--bg-primary);
+            text-decoration: none;
+            padding: 0.85rem 1.6rem;
+            font-size: 0.68rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            font-weight: 500;
+            transition: background 0.25s;
+            display: inline-block;
+        }
+
+        .btn-dark:hover {
+            background: var(--accent-walnut);
+        }
+
+        /* Hero */
+        .about-hero {
+            padding: 6rem 5% 4.5rem;
+            max-width: 1180px;
+            margin: 0 auto;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .eyebrow {
+            font-size: 0.68rem;
+            letter-spacing: 0.26em;
+            text-transform: uppercase;
+            color: var(--accent-gold);
+            font-weight: 600;
+            margin-bottom: 1.2rem;
+        }
+
+        .about-hero h1 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: clamp(2.6rem, 5vw, 4.2rem);
+            font-weight: 400;
+            line-height: 1.12;
+            max-width: 820px;
+            margin-bottom: 1.5rem;
+        }
+
+        .about-hero p {
+            max-width: 640px;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            font-weight: 300;
+        }
+
+        /* Section Base */
+        section {
+            padding: 5rem 5%;
+            max-width: 1180px;
+            margin: 0 auto;
+        }
+
+        .section-header {
+            margin-bottom: 3rem;
+        }
+
+        .section-header h2 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 2.4rem;
+            font-weight: 400;
+            margin-top: 0.4rem;
+        }
+
+        /* Philosophy Grid */
+        .pillars-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 2.5rem;
+        }
+
+        .pillar-card {
+            background: #FFFFFF;
+            border: 1px solid var(--border-subtle);
+            padding: 2.4rem 2rem;
+        }
+
+        .pillar-num {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1.5rem;
+            color: var(--accent-gold);
+            margin-bottom: 1rem;
+            display: block;
+        }
+
+        .pillar-card h3 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1.55rem;
+            font-weight: 500;
+            margin-bottom: 0.75rem;
+        }
+
+        .pillar-card p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 300;
+        }
+
+        /* Interactive Material Quality Tabs */
+        .quality-band {
+            background: var(--bg-secondary);
+            max-width: 100%;
+            padding: 5.5rem 5%;
+        }
+
+        .quality-inner {
+            max-width: 1180px;
+            margin: 0 auto;
+        }
+
+        .spec-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .spec-tab {
+            background: transparent;
+            border: 1px solid var(--text-dark);
+            color: var(--text-dark);
+            padding: 0.75rem 1.4rem;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 0.7rem;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .spec-tab.active,
+        .spec-tab:hover {
+            background: var(--text-dark);
+            color: var(--bg-primary);
+        }
+
+        .spec-panel {
+            display: none;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-subtle);
+            padding: 2.5rem;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 2.5rem;
+            align-items: center;
+        }
+
+        .spec-panel.active {
+            display: grid;
+        }
+
+        .spec-panel h3 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 2rem;
+            font-weight: 400;
+            margin-bottom: 1rem;
+        }
+
+        .spec-panel p {
+            font-size: 0.88rem;
+            color: var(--text-muted);
+            margin-bottom: 1.2rem;
+        }
+
+        .spec-list {
+            list-style: none;
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        .spec-list li {
+            padding: 0.85rem 0;
+            border-bottom: 1px solid var(--border-subtle);
+            font-size: 0.82rem;
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .spec-list li span:first-child {
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-size: 0.72rem;
+        }
+
+        .spec-list li span:last-child {
+            color: var(--text-muted);
+            text-align: right;
+        }
+
+        /* Turnkey Process */
+        .process-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 2rem;
+        }
+
+        .process-step {
+            border-top: 2px solid var(--accent-gold);
+            padding-top: 1.25rem;
+        }
+
+        .process-step .milestone {
+            font-size: 0.68rem;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: var(--accent-walnut);
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+        }
+
+        .process-step h4 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1.45rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .process-step p {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        /* CTA Footer Banner */
+        .cta-banner {
+            background: var(--text-dark);
+            color: var(--bg-primary);
+            text-align: center;
+            padding: 5rem 5%;
+        }
+
+        .cta-banner h2 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: clamp(2rem, 4vw, 3.2rem);
+            font-weight: 400;
+            margin-bottom: 1rem;
+        }
+
+        .cta-banner p {
+            color: var(--bg-secondary);
+            font-size: 0.88rem;
+            max-width: 560px;
+            margin: 0 auto 2rem;
+            font-weight: 300;
+        }
+
+        .btn-gold {
+            background: var(--accent-gold);
+            color: var(--text-dark);
+            text-decoration: none;
+            padding: 0.95rem 2rem;
+            font-size: 0.7rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        footer {
+            background: var(--text-dark);
+            color: rgba(250, 249, 246, 0.65);
+            border-top: 1px solid rgba(250, 249, 246, 0.1);
+            padding: 2rem 5%;
+            font-size: 0.72rem;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        @media (max-width: 768px) {
+            .spec-panel.active {
+                grid-template-columns: 1fr;
+            }
+
+            nav {
+                gap: 1rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Header -->
+    <header>
+        <a href="/" class="brand">
+            <span class="brand-title">CROWN &amp; CREST</span>
+            <span class="brand-sub">INTERIORS &amp; ARCHITECTURE</span>
+        </a>
+        <nav>
+            <a href="/" class="nav-link">Home</a>
+            <a href="/about" class="nav-link active">About &amp; Quality</a>
+            <a href="/#quote" class="btn-dark">GET QUOTATION</a>
+        </nav>
+    </header>
+
+    <!-- Hero -->
+    <div class="about-hero">
+        <p class="eyebrow">ANANTAPUR • STUDIO PHILOSOPHY &amp; STANDARDS</p>
+        <h1>Crafted with architectural discipline and honest materials.</h1>
+        <p>
+            Crown &amp; Crest Interiors was founded in Anantapur with a single conviction: residential and commercial
+            spaces should age with grace, function effortlessly every day, and be delivered under one accountable
+            roof—from spatial planning to final handover.
+        </p>
+    </div>
+
+    <!-- Design Ideas & Core Pillars -->
+    <section>
+        <div class="section-header">
+            <p class="eyebrow">OUR DESIGN IDEAS</p>
+            <h2>Three Principles Behind Every Project</h2>
+        </div>
+        <div class="pillars-grid">
+            <div class="pillar-card">
+                <span class="pillar-num">01</span>
+                <h3>Quiet Luxury Over Clutter</h3>
+                <p>
+                    True elegance comes from clean proportions, warm walnut and ivory palettes, concealed storage, and
+                    seamless handleless profiles rather than loud, short-lived trends.
+                </p>
+            </div>
+            <div class="pillar-card">
+                <span class="pillar-num">02</span>
+                <h3>Engineered for Indian Homes</h3>
+                <p>
+                    Every kitchen, wardrobe, and utility unit is built to withstand heat, humidity, and heavy daily
+                    usage—combining moisture-resistant core boards with precision edge sealing.
+                </p>
+            </div>
+            <div class="pillar-card">
+                <span class="pillar-num">03</span>
+                <h3>Single-Point Accountability</h3>
+                <p>
+                    No chasing separate carpenters, electricians, or material vendors. Our studio manages design,
+                    procurement, factory finishing, and site installation with transparent milestones.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Interactive Quality & Material Standards -->
+    <div class="quality-band">
+        <div class="quality-inner">
+            <div class="section-header">
+                <p class="eyebrow">MATERIAL &amp; QUALITY STANDARDS</p>
+                <h2>What Goes Inside a Crown &amp; Crest Build</h2>
+            </div>
+
+            <div class="spec-tabs">
+                <button class="spec-tab active" onclick="switchSpec('core', this)">01. Carcass &amp; Core</button>
+                <button class="spec-tab" onclick="switchSpec('hardware', this)">02. Hardware &amp; Motion</button>
+                <button class="spec-tab" onclick="switchSpec('finishes', this)">03. Shutters &amp; Lighting</button>
+            </div>
+
+            <!-- Tab 1 -->
+            <div id="spec-core" class="spec-panel active">
+                <div>
+                    <h3>Structural Strength That Lasts Decades</h3>
+                    <p>
+                        A luxury finish is only as reliable as the board underneath it. We strictly use calibrated,
+                        termite-resistant marine and boiling-water-proof boards for all structural carcasses.
+                    </p>
+                </div>
+                <ul class="spec-list">
+                    <li><span>Wet Areas &amp; Kitchens</span><span>18mm BWP Marine Grade Plywood</span></li>
+                    <li><span>Wardrobes &amp; Dry Units</span><span>18mm Calibrated BWP / BWR Ply</span></li>
+                    <li><span>Cabinet Back Panels</span><span>6mm / 8mm Marine Plywood</span></li>
+                    <li><span>Edge Protection</span><span>2mm Machine-Pressed PVC Edge Banding</span></li>
+                </ul>
+            </div>
+
+            <!-- Tab 2 -->
+            <div id="spec-hardware" class="spec-panel">
+                <div>
+                    <h3>Silent, Effortless Daily Operation</h3>
+                    <p>
+                        Doors and drawers are the most-touched parts of your home. We integrate tested German and
+                        branded architectural hardware across every modular unit.
+                    </p>
+                </div>
+                <ul class="spec-list">
+                    <li><span>Hinges</span><span>Soft-Close 2D / 3D Concealed Hinges</span></li>
+                    <li><span>Kitchen Drawers</span><span>Heavy-Duty Tandem Box Systems</span></li>
+                    <li><span>Wardrobe Sliding</span><span>Anti-Jump Smooth-Glide Track Channels</span></li>
+                    <li><span>Bonding &amp; Adhesives</span><span>High-Strength Waterproof Synthetic Resin</span></li>
+                </ul>
+            </div>
+
+            <!-- Tab 3 -->
+            <div id="spec-finishes" class="spec-panel">
+                <div>
+                    <h3>Tactile Surfaces &amp; Warm Ambience</h3>
+                    <p>
+                        From high-gloss acrylic kitchens to matte fluted wall panels and warm profile lighting, every
+                        visible surface is curated for visual calm.
+                    </p>
+                </div>
+                <ul class="spec-list">
+                    <li><span>Kitchen Shutters</span><span>High-Gloss / Matte Acrylic &amp; PU Finishes</span></li>
+                    <li><span>Wardrobe Surfaces</span><span>Suede, Textured &amp; Woodgrain Laminates</span></li>
+                    <li><span>Profiles</span><span>Anodized Aluminium G-Profile / Handleless</span></li>
+                    <li><span>Architectural Lighting</span><span>3000K Warm Concealed Aluminium LED Profiles</span></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Turnkey Process & Payment Transparency -->
+    <section>
+        <div class="section-header">
+            <p class="eyebrow">HOW WE WORK</p>
+            <h2>Transparent Turnkey Execution</h2>
+        </div>
+        <div class="process-grid">
+            <div class="process-step">
+                <div class="milestone">Stage 01 • 30% Advance</div>
+                <h4>Site Audit &amp; Confirmation</h4>
+                <p>On-site laser measurements in Anantapur, floor plan review, and scope lock.</p>
+            </div>
+            <div class="process-step">
+                <div class="milestone">Stage 02 • 30% Design Lock</div>
+                <h4>3D Visualization &amp; Finishes</h4>
+                <p>Detailed elevations, material board sign-off, and factory production scheduling.</p>
+            </div>
+            <div class="process-step">
+                <div class="milestone">Stage 03 • 30% Execution</div>
+                <h4>Precision Installation</h4>
+                <p>Modular carcass assembly, hardware fitting, false ceiling, and lighting integration.</p>
+            </div>
+            <div class="process-step">
+                <div class="milestone">Stage 04 • 10% Handover</div>
+                <h4>Deep Clean &amp; Quality Check</h4>
+                <p>Final hinge calibration, snag inspection, and turnkey key handover.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA -->
+    <div class="cta-banner">
+        <p class="eyebrow">START YOUR PROJECT</p>
+        <h2>Ready to plan your space in Anantapur?</h2>
+        <p>Share your floor plan or room requirements for a clear, itemised turnkey quotation.</p>
+        <a href="/#quote" class="btn-gold">REQUEST PROJECT QUOTATION</a>
+    </div>
+
+    <footer>
+        <span>&copy; 2026 CROWN &amp; CREST INTERIORS • ANANTAPUR, ANDHRA PRADESH – 515001</span>
+        <span>📞 +91 79811 03495 &nbsp;|&nbsp; Crownandcrestinteriors@gmail.com</span>
+    </footer>
+
+    <script>
+        function switchSpec(tabId, btn) {
+            document.querySelectorAll('.spec-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.spec-tab').forEach(b => b.classList.remove('active'));
+            document.getElementById('spec-' + tabId).classList.add('active');
+            btn.classList.add('active');
+        }
+    </script>
+</body>
+
+</html>
