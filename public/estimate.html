@@ -23,7 +23,7 @@
 
 <body class="antialiased min-h-screen bg-[#FAFAFA] text-zinc-900">
 
-    <!-- Top Bar with Log Out Option -->
+    <!-- Top Bar with Log Out -->
     <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-zinc-200">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
             <a href="/" class="flex flex-col shrink-0">
@@ -54,70 +54,68 @@
     <main id="estimatorMain" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
         <div>
             <p class="text-[10px] sm:text-xs uppercase tracking-[0.28em] text-zinc-500 font-medium mb-2">
-                Signed-In Estimation Workspace • Anantapur
+                Home Interior Estimator • Andhra Pradesh
             </p>
             <h1 class="font-serif-editorial text-3xl sm:text-5xl text-zinc-900 font-normal">
-                Select Your Interior Category &amp; Work Types
+                Choose Your Package &amp; Work
             </h1>
         </div>
 
-        <!-- Step 1: Choose Category -->
+        <!-- Step 1: Choose Package -->
         <section class="space-y-4">
-            <h2 class="text-xs uppercase tracking-[0.22em] text-zinc-700 font-semibold">1. Choose Client Category</h2>
+            <h2 class="text-xs uppercase tracking-[0.22em] text-zinc-700 font-semibold">1. Choose Your Package</h2>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <button type="button" data-cat="budget" onclick="selectCategory('budget')"
                     class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Tier 01</p>
-                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Budget Friendly</h3>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Budget • Starting ₹1,099 / sq.ft</p>
+                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Budget (Essential)</h3>
                     <p class="text-xs text-zinc-600 leading-relaxed">
-                        Practical, clean modular finishes with smart space planning and cost-conscious material choices.
+                        Simple, clean finishes with standard boards, laminate shutters, and basic hardware.
                     </p>
                 </button>
 
                 <button type="button" data-cat="mid" onclick="selectCategory('mid')"
                     class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium">Tier 02 • Recommended</p>
-                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Balanced Signature</h3>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium">Mid-Range • Starting ₹1,699 / sq.ft</p>
+                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Mid-Range (Signature)</h3>
                     <p class="text-xs text-zinc-600 leading-relaxed">
-                        Upgraded good-quality materials, BWP/BWR core options, soft-close hardware, and refined finishes.
+                        Better plywood, acrylic or premium laminates, soft-close drawers, and custom units.
                     </p>
                 </button>
 
                 <button type="button" data-cat="premium" onclick="selectCategory('premium')"
                     class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-800 font-semibold">Tier 03</p>
-                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Premium Bespoke</h3>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-800 font-semibold">Premium • Starting ₹2,799 / sq.ft</p>
+                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Premium (Prestige)</h3>
                     <p class="text-xs text-zinc-600 leading-relaxed">
-                        Top-notch marine-grade boards, high-end acrylic/PU/veneer finishes, heavy hardware, and custom lighting.
+                        Top-grade plywood, veneer or PU finishes, branded hardware, feature walls, and lighting.
                     </p>
                 </button>
             </div>
         </section>
 
-        <!-- Step 2: Property Details & Work Type Options -->
+        <!-- Step 2: Home Details & Work Selection -->
         <section id="workTypeSection" class="hidden bg-white border border-zinc-200 p-6 sm:p-8 space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-200 pb-4">
-                <div>
-                    <p id="selectedCategoryLabel" class="text-[10px] uppercase tracking-[0.24em] text-zinc-500 font-semibold"></p>
-                    <h2 class="font-serif-editorial text-2xl sm:text-3xl text-zinc-900">2. Select Work Types &amp; Space Details</h2>
-                </div>
+            <div class="border-b border-zinc-200 pb-4">
+                <p id="selectedCategoryLabel" class="text-[10px] uppercase tracking-[0.24em] text-zinc-500 font-semibold"></p>
+                <h2 class="font-serif-editorial text-2xl sm:text-3xl text-zinc-900">2. Select Your Home Size &amp; Rooms</h2>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Property Type</label>
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Home Type</label>
                     <select id="spaceTypeInput" onchange="calculateEstimate()"
                         class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none">
-                        <option value="2 BHK Apartment">2 BHK Apartment</option>
-                        <option value="3 BHK Apartment" selected>3 BHK Apartment</option>
+                        <option value="2 BHK Home">2 BHK Home</option>
+                        <option value="3 BHK Home" selected>3 BHK Home</option>
                         <option value="Independent House / Villa">Independent House / Villa</option>
-                        <option value="Commercial / Office">Commercial / Office</option>
+                        <option value="Office / Shop">Office / Shop</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Approx. Area (sq.ft)</label>
-                    <input type="number" id="sqFtInput" min="150" max="15000" step="50" value="1200" oninput="calculateEstimate()"
+                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Carpet Area (sq.ft)</label>
+                    <input type="number" id="sqFtInput" min="200" max="15000" step="50" value="1200" oninput="calculateEstimate()"
                         class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
                 </div>
 
@@ -130,7 +128,7 @@
 
             <div>
                 <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-semibold mb-3">
-                    Work Types for This Category (Select one or more)
+                    Select What You Need (Choose Full Home or Individual Items)
                 </label>
                 <div id="workOptionsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
             </div>
@@ -138,11 +136,11 @@
             <!-- Step 3: Estimated Quotation Output -->
             <div id="estimateOutput" class="pt-6 border-t border-zinc-200 space-y-5">
                 <div class="p-5 sm:p-6 bg-zinc-50 border border-zinc-200 space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-500 font-medium">Estimated Quotation</p>
-                    <p id="estimateRangeText" class="font-serif-editorial text-3xl sm:text-4xl text-zinc-900">Select work types above</p>
+                    <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-500 font-medium">Estimated Quotation (Before GST)</p>
+                    <p id="estimateRangeText" class="font-serif-editorial text-3xl sm:text-4xl text-zinc-900">Select items above</p>
                     <p id="estimateBreakdownText" class="text-xs text-zinc-600"></p>
                     <p class="text-[11px] text-zinc-500 pt-1">
-                        * This is an approximate number based on standard room allowances and selected category. If you want an exact quotation, send an exact quotation request below.
+                        * This is an approx number for planning (before GST). If you want an exact quotation, send an exact quotation request below.
                     </p>
                 </div>
 
@@ -150,23 +148,23 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">
-                            Your Phone / WhatsApp Number *
+                            Phone / WhatsApp Number *
                         </label>
                         <input type="tel" id="exactPhoneInput" required placeholder="Enter phone or WhatsApp number"
                             class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
                     </div>
                     <div>
                         <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">
-                            Extra Notes / Floor Plan Details (Optional)
+                            Extra Notes (Optional)
                         </label>
-                        <input type="text" id="exactNotesInput" placeholder="e.g., Ready for site visit this week"
+                        <input type="text" id="exactNotesInput" placeholder="Any extra details or timeline"
                             class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
                     </div>
                 </div>
 
-                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <div>
                     <button type="button" onclick="sendExactQuotationRequest()" id="exactQuoteBtn"
-                        class="px-7 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.22em] font-semibold hover:bg-zinc-700 transition">
+                        class="w-full sm:w-auto px-7 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.22em] font-semibold hover:bg-zinc-700 transition">
                         Send Exact Quotation Request &rarr;
                     </button>
                 </div>
@@ -177,38 +175,43 @@
     </main>
 
     <script>
+        // Aligned with Andhra Pradesh carpet-area benchmarks & Crown & Crest package starting rates
         const CATEGORY_CONFIG = {
             budget: {
-                label: 'Budget Friendly',
-                multiplier: 1.0,
+                label: 'Budget (Essential)',
+                minRatePerSqFt: 1099,
+                maxRatePerSqFt: 1300,
                 works: [
-                    { id: 'kitchen_budget', name: 'Modular Kitchen (Standard Laminate & Core)', base: 145000 },
-                    { id: 'wardrobe_budget', name: 'Wardrobes & Storage (Clean Laminate Finish)', base: 130000 },
-                    { id: 'tv_budget', name: 'TV Unit & Living Wall Panel (Compact)', base: 65000 },
-                    { id: 'ceiling_budget', name: 'False Ceiling & Essential Spot Lighting', base: 85000 },
-                    { id: 'turnkey_budget', name: 'Complete Budget Turnkey Package', base: 420000 }
+                    { id: 'full_budget', name: 'Full Home Interiors (Kitchen, Wardrobes, TV Unit, Ceiling & Painting)', share: 1.0, isFull: true },
+                    { id: 'kitchen_budget', name: 'Laminate Modular Kitchen', share: 0.30 },
+                    { id: 'wardrobe_budget', name: 'Bedroom Wardrobes', share: 0.32 },
+                    { id: 'tv_budget', name: 'Basic TV Unit', share: 0.12 },
+                    { id: 'ceiling_budget', name: 'False Ceiling & Lights', share: 0.16 },
+                    { id: 'paint_budget', name: 'Painting & Basic Electrical', share: 0.10 }
                 ]
             },
             mid: {
-                label: 'Balanced Signature',
-                multiplier: 1.35,
+                label: 'Mid-Range (Signature)',
+                minRatePerSqFt: 1699,
+                maxRatePerSqFt: 2400,
                 works: [
-                    { id: 'kitchen_mid', name: 'Modular Kitchen (BWP Core, Quality Laminate/Acrylic & Soft-Close)', base: 215000 },
-                    { id: 'wardrobe_mid', name: 'Wardrobes & Loft Storage (Good-Quality Finish & Smooth Channels)', base: 185000 },
-                    { id: 'tv_mid', name: 'TV Unit, Feature Wall & Dining Console', base: 110000 },
-                    { id: 'ceiling_mid', name: 'False Ceiling with Warm Cove & Profile Lighting', base: 125000 },
-                    { id: 'turnkey_mid', name: 'Complete Balanced Signature Turnkey Package', base: 640000 }
+                    { id: 'full_mid', name: 'Full Home Interiors (Better Plywood, Acrylic/Laminate, Soft-Close & Ceiling)', share: 1.0, isFull: true },
+                    { id: 'kitchen_mid', name: 'Modular Kitchen with Soft-Close & Accessories', share: 0.28 },
+                    { id: 'wardrobe_mid', name: 'Wardrobes with Lofts', share: 0.30 },
+                    { id: 'tv_pooja_mid', name: 'TV Unit, Foyer & Pooja Unit', share: 0.20 },
+                    { id: 'ceiling_mid', name: 'Gypsum Ceiling & Cove Lighting', share: 0.22 }
                 ]
             },
             premium: {
-                label: 'Premium Bespoke',
-                multiplier: 1.85,
+                label: 'Premium (Prestige)',
+                minRatePerSqFt: 2799,
+                maxRatePerSqFt: 4400,
                 works: [
-                    { id: 'kitchen_prem', name: 'Bespoke Kitchen (Marine Grade, High-Gloss Acrylic/PU & Tandem Hardware)', base: 340000 },
-                    { id: 'wardrobe_prem', name: 'Walk-In / Floor-to-Ceiling Wardrobes (Veneer / Premium Finish)', base: 290000 },
-                    { id: 'tv_prem', name: 'Architectural TV Wall, Fluted Panels & Custom Lounge Joinery', base: 180000 },
-                    { id: 'ceiling_prem', name: 'Custom Multi-Level Ceiling & Architectural Lighting', base: 195000 },
-                    { id: 'turnkey_prem', name: 'Complete Premium Bespoke Turnkey Build', base: 980000 }
+                    { id: 'full_prem', name: 'Full Home Interiors (Premium Plywood, Veneer/PU/Acrylic, Feature Walls & Lighting)', share: 1.0, isFull: true },
+                    { id: 'kitchen_prem', name: 'Premium Modular Kitchen (Acrylic / PU Finish)', share: 0.28 },
+                    { id: 'wardrobe_prem', name: 'Designer Wardrobes (Veneer / Premium Finish)', share: 0.28 },
+                    { id: 'wall_prem', name: 'Feature Walls, Panelling & Custom Furniture', share: 0.24 },
+                    { id: 'ceiling_prem', name: 'Detailed False Ceiling & Designer Lighting', share: 0.20 }
                 ]
             }
         };
@@ -224,26 +227,31 @@
             window.location.href = '/';
         }
 
+        function formatLakhsOrRupees(amount) {
+            if (amount >= 100000) {
+                const lakhs = (amount / 100000).toFixed(2).replace(/\.00$/, '');
+                return `₹${amount.toLocaleString('en-IN')} (~₹${lakhs}L)`;
+            }
+            return `₹${amount.toLocaleString('en-IN')}`;
+        }
+
         function selectCategory(catKey) {
             activeCategory = catKey;
-            selectedWorkIds = new Set();
+            const config = CATEGORY_CONFIG[catKey];
+            selectedWorkIds = new Set([config.works[0].id]);
 
             document.querySelectorAll('.cat-card').forEach(card => {
                 const isSelected = card.dataset.cat === catKey;
-                card.className = isSelected
-                    ? 'cat-card text-left p-6 bg-zinc-900 text-white border border-zinc-900 transition space-y-2'
-                    : 'cat-card text-left p-6 bg-white text-zinc-900 border border-zinc-300 hover:border-zinc-900 transition space-y-2';
-                card.querySelectorAll('p, h3').forEach(el => {
-                    if (isSelected) {
-                        el.classList.remove('text-zinc-500', 'text-zinc-600', 'text-zinc-800', 'text-amber-700', 'text-zinc-900');
-                        el.classList.add('text-zinc-200');
-                    }
-                });
+                const idx = ['budget', 'mid', 'premium'].indexOf(card.dataset.cat);
+                const tags = card.querySelectorAll('p');
+
                 if (isSelected) {
+                    card.className = 'cat-card text-left p-6 bg-zinc-900 text-white border border-zinc-900 transition space-y-2';
+                    if (tags[0]) tags[0].className = 'text-[10px] uppercase tracking-[0.2em] text-amber-300 font-medium';
                     card.querySelector('h3').className = 'font-serif-editorial text-2xl text-white';
+                    if (tags[1]) tags[1].className = 'text-xs text-zinc-300 leading-relaxed';
                 } else {
-                    const idx = ['budget', 'mid', 'premium'].indexOf(card.dataset.cat);
-                    const tags = card.querySelectorAll('p');
+                    card.className = 'cat-card text-left p-6 bg-white text-zinc-900 border border-zinc-300 hover:border-zinc-900 transition space-y-2';
                     if (tags[0]) tags[0].className = idx === 1
                         ? 'text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium'
                         : 'text-[10px] uppercase tracking-[0.2em] text-zinc-500';
@@ -252,42 +260,53 @@
                 }
             });
 
-            const config = CATEGORY_CONFIG[catKey];
             document.getElementById('workTypeSection').classList.remove('hidden');
-            document.getElementById('selectedCategoryLabel').textContent = `Selected Category: ${config.label}`;
+            document.getElementById('selectedCategoryLabel').textContent =
+                `Selected Package: ${config.label} (₹${config.minRatePerSqFt.toLocaleString('en-IN')} – ₹${config.maxRatePerSqFt.toLocaleString('en-IN')} / sq.ft)`;
 
-            const listEl = document.getElementById('workOptionsList');
-            listEl.innerHTML = config.works.map(w => `
-                <button type="button" data-work-id="${w.id}" onclick="toggleWorkType('${w.id}')"
-                    class="work-opt text-left p-4 border border-zinc-300 bg-zinc-50 hover:border-zinc-900 transition flex items-start justify-between gap-3">
-                    <span class="text-sm font-medium text-zinc-900">${w.name}</span>
-                    <span class="work-check text-xs uppercase tracking-wider text-zinc-500 shrink-0">+ Select</span>
-                </button>
-            `).join('');
-
+            renderWorkOptions();
             calculateEstimate();
         }
 
+        function renderWorkOptions() {
+            const config = CATEGORY_CONFIG[activeCategory];
+            const listEl = document.getElementById('workOptionsList');
+
+            listEl.innerHTML = config.works.map(w => {
+                const active = selectedWorkIds.has(w.id);
+                return `
+                    <button type="button" onclick="toggleWorkType('${w.id}')"
+                        class="text-left p-4 border transition flex items-start justify-between gap-3 ${
+                            active
+                                ? 'border-zinc-900 bg-zinc-900 text-white'
+                                : 'border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-zinc-900'
+                        }">
+                        <span class="text-sm font-medium ${active ? 'text-white' : 'text-zinc-900'}">${w.name}</span>
+                        <span class="text-xs uppercase tracking-wider shrink-0 ${active ? 'text-amber-300' : 'text-zinc-500'}">
+                            ${active ? '✓ Selected' : '+ Select'}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
         function toggleWorkType(workId) {
-            if (selectedWorkIds.has(workId)) {
-                selectedWorkIds.delete(workId);
+            const config = CATEGORY_CONFIG[activeCategory];
+            const clickedItem = config.works.find(w => w.id === workId);
+            const fullItem = config.works.find(w => w.isFull);
+
+            if (clickedItem?.isFull) {
+                selectedWorkIds = new Set([workId]);
             } else {
-                selectedWorkIds.add(workId);
+                if (fullItem) selectedWorkIds.delete(fullItem.id);
+                if (selectedWorkIds.has(workId)) {
+                    selectedWorkIds.delete(workId);
+                } else {
+                    selectedWorkIds.add(workId);
+                }
             }
 
-            document.querySelectorAll('.work-opt').forEach(btn => {
-                const id = btn.dataset.workId;
-                const active = selectedWorkIds.has(id);
-                btn.className = active
-                    ? 'work-opt text-left p-4 border border-zinc-900 bg-zinc-900 text-white transition flex items-start justify-between gap-3'
-                    : 'work-opt text-left p-4 border border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-zinc-900 transition flex items-start justify-between gap-3';
-                const labelSpan = btn.querySelector('span:first-child');
-                const checkSpan = btn.querySelector('.work-check');
-                labelSpan.className = active ? 'text-sm font-medium text-white' : 'text-sm font-medium text-zinc-900';
-                checkSpan.className = active ? 'work-check text-xs uppercase tracking-wider text-amber-300 shrink-0' : 'work-check text-xs uppercase tracking-wider text-zinc-500 shrink-0';
-                checkSpan.textContent = active ? '✓ Selected' : '+ Select';
-            });
-
+            renderWorkOptions();
             calculateEstimate();
         }
 
@@ -296,7 +315,7 @@
             const breakdownEl = document.getElementById('estimateBreakdownText');
 
             if (!activeCategory || selectedWorkIds.size === 0) {
-                rangeEl.textContent = 'Select one or more work types';
+                rangeEl.textContent = 'Select Full Home or specific rooms above';
                 breakdownEl.textContent = '';
                 lastApproxMin = 0;
                 lastApproxMax = 0;
@@ -304,29 +323,31 @@
             }
 
             const config = CATEGORY_CONFIG[activeCategory];
-            const sqFt = Math.max(150, Number(document.getElementById('sqFtInput').value) || 1000);
-            const areaFactor = sqFt / 1000;
+            const sqFt = Math.max(200, Number(document.getElementById('sqFtInput').value) || 1000);
 
-            let baseSum = 0;
+            let totalShare = 0;
             const chosenNames = [];
             config.works.forEach(w => {
                 if (selectedWorkIds.has(w.id)) {
-                    baseSum += w.base;
+                    totalShare += w.share;
                     chosenNames.push(w.name);
                 }
             });
+            totalShare = Math.min(1.0, totalShare);
 
-            const approxCenter = Math.round(baseSum * areaFactor);
-            lastApproxMin = Math.round(approxCenter * 0.9);
-            lastApproxMax = Math.round(approxCenter * 1.12);
+            lastApproxMin = Math.round(sqFt * config.minRatePerSqFt * totalShare);
+            lastApproxMax = Math.round(sqFt * config.maxRatePerSqFt * totalShare);
 
-            rangeEl.textContent = `₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')}`;
-            breakdownEl.textContent = `${config.label} • ${sqFt} sq.ft • ${chosenNames.length} work item(s) selected`;
+            const minLakh = (lastApproxMin / 100000).toFixed(1).replace(/\.0$/, '');
+            const maxLakh = (lastApproxMax / 100000).toFixed(1).replace(/\.0$/, '');
+
+            rangeEl.textContent = `₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')} (₹${minLakh}L – ₹${maxLakh}L)`;
+            breakdownEl.textContent = `${config.label} • ${sqFt} sq.ft carpet area • Before GST`;
         }
 
         async function sendExactQuotationRequest() {
             if (!activeCategory || selectedWorkIds.size === 0) {
-                alert('Please choose a category and at least one work type first.');
+                alert('Please choose a package and at least one work item first.');
                 return;
             }
 
@@ -372,20 +393,20 @@
                 if (result.success) {
                     const waText = encodeURIComponent(
                         `*EXACT QUOTATION REQUEST (${result.inquiryId})*\n` +
-                        `Client: ${payload.clientName} (${payload.clientEmail})\n` +
+                        `Name: ${payload.clientName} (${payload.clientEmail})\n` +
                         `Phone: ${payload.phone}\n` +
                         `Location: ${payload.location}\n` +
-                        `Space: ${payload.spaceType} (${payload.sqFt} sq.ft)\n` +
-                        `Category: ${payload.categoryLabel}\n` +
-                        `Work Types: ${chosenWorks.join(', ')}\n` +
-                        `Approx Estimate Shown: ₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')}`
+                        `Home: ${payload.spaceType} (${payload.sqFt} sq.ft)\n` +
+                        `Package: ${payload.categoryLabel}\n` +
+                        `Work: ${chosenWorks.join(', ')}\n` +
+                        `Approx Range: ₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')}`
                     );
                     const waUrl = `https://wa.me/917981103495?text=${waText}`;
 
                     statusBox.className = 'p-4 border border-emerald-300 bg-emerald-50 text-emerald-950 text-sm space-y-3';
                     statusBox.innerHTML = `
                         <div>
-                            <strong>Exact Quotation Request Sent!</strong> Reference ID: <strong>${result.inquiryId}</strong>. Our team will prepare an exact quote after site details/measurement.
+                            <strong>Exact Quotation Request Sent!</strong> Reference ID: <strong>${result.inquiryId}</strong>.
                         </div>
                         <a href="${waUrl}" target="_blank" rel="noopener noreferrer"
                            class="inline-block px-4 py-2 bg-zinc-900 text-white text-xs uppercase tracking-widest font-medium">
@@ -419,25 +440,18 @@
             document.getElementById('clientNameDisplay').textContent = loggedInClient.name;
             document.getElementById('clientEmailDisplay').textContent = loggedInClient.email;
 
-            // Auto-populate project details filled before login
             const pendingRaw = sessionStorage.getItem('cc_pending_project_brief');
             if (pendingRaw) {
                 const brief = JSON.parse(pendingRaw);
-                if (brief.category && CATEGORY_CONFIG[brief.category]) {
-                    selectCategory(brief.category);
-                }
                 if (brief.spaceType) document.getElementById('spaceTypeInput').value = brief.spaceType;
                 if (brief.sqFt) document.getElementById('sqFtInput').value = brief.sqFt;
                 if (brief.location) document.getElementById('locationInput').value = brief.location;
                 if (brief.phone) document.getElementById('exactPhoneInput').value = brief.phone;
                 if (brief.notes) document.getElementById('exactNotesInput').value = brief.notes;
-                if (Array.isArray(brief.workIds) && brief.workIds.length) {
-                    selectedWorkIds = new Set(brief.workIds);
-                    const savedIds = [...selectedWorkIds];
-                    selectCategory(brief.category);
-                    savedIds.forEach(id => toggleWorkType(id));
-                }
+                selectCategory(brief.category && CATEGORY_CONFIG[brief.category] ? brief.category : 'mid');
                 sessionStorage.removeItem('cc_pending_project_brief');
+            } else {
+                selectCategory('mid');
             }
         });
     </script>
