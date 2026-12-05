@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Portal | Crown & Crest Interiors</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-[#0B0B0C] text-[#F4F1EA] min-h-screen font-sans p-4 md:p-10">
+
+    <!-- PIN Login Screen -->
+    <div id="loginModal" class="max-w-md mx-auto mt-24 bg-[#121215] border border-neutral-800 p-8 shadow-2xl">
+        <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C] mb-2">Crown & Crest Interiors</p>
+        <h1 class="text-2xl font-light mb-6">Admin Command Center</h1>
+        <label class="block text-xs uppercase tracking-widest text-neutral-400 mb-2">Enter Admin PIN</label>
+        <input type="password" id="pinInput" placeholder="Default PIN: 2026"
+            class="w-full bg-black border border-neutral-700 px-4 py-3 text-sm mb-4 outline-none focus:border-[#C6A87C]" />
+        <button onclick="unlockAdmin()"
+            class="w-full py-3 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold">
+            Access Client Quotations
+        </button>
+        <p id="loginError" class="text-xs text-red-400 mt-3 hidden">Incorrect Admin PIN.</p>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboardContent" class="hidden max-w-6xl mx-auto">
+        <div
+            class="flex flex-col md:flex-row md:items-center justify-between border-b border-neutral-800 pb-6 mb-8 gap-4">
+            <div>
+                <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Crown & Crest Cloud Database</p>
+                <h1 class="text-2xl md:text-3xl font-light mt-1">Client Quotation Queries</h1>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="exportCSV()"
+                    class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-xs uppercase tracking-wider hover:border-[#C6A87C]">
+                    Export CSV
+                </button>
+                <button onclick="fetchLeads()"
+                    class="px-4 py-2 bg-[#C6A87C] text-black font-semibold text-xs uppercase tracking-wider">
+                    Refresh Leads
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+            <div class="bg-[#121215] border border-neutral-800 p-5">
+                <span class="text-xs uppercase tracking-widest text-neutral-400">Total Queries</span>
+                <p id="statTotal" class="text-3xl text-[#C6A87C] font-light mt-1">0</p>
+            </div>
+            <div class="bg-[#121215] border border-neutral-800 p-5">
+                <span class="text-xs uppercase tracking-widest text-neutral-400">New Leads</span>
+                <p id="statNew" class="text-3xl text-emerald-400 font-light mt-1">0</p>
+            </div>
+            <div class="bg-[#121215] border border-neutral-800 p-5">
+                <span class="text-xs uppercase tracking-widest text-neutral-400">Latest Inquiry</span>
+                <p id="statLatest" class="text-base text-white font-light mt-2 truncate">—</p>
+            </div>
+        </div>
+
+        <div id="queriesContainer" class="space-y-4"></div>
+    </div>
+
+    <script>
+        let savedPin = '';
+        let allLeads = [];
+
+        async function unlockAdmin() {
+            const pin = document.getElementById('pinInput').value.trim();
+            const res = await fetch('/api/admin/inquiries', {
+                headers: { 'x-admin-pin': pin }
+            });
+
+            if (!res.ok) {
+                document.getElementById('loginError').classList.remove('hidden');
+                return;
+            }
+
+            savedPin = pin;
+            const data = await res.json();
+            allLeads = data.leads || [];
+            document.getElementById('loginModal').classList.add('hidden');
+            document.getElementById('dashboardContent').classList.remove('hidden');
+            renderLeads();
+        }
+
+        async function fetchLeads() {
+            const res = await fetch('/api/admin/inquiries', {
+                headers: { 'x-admin-pin': savedPin }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                allLeads = data.leads || [];
+                renderLeads();
+            }
+        }
+
+        async function updateStatus(id, status) {
+            await fetch(`/api/admin/inquiries/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
+                body: JSON.stringify({ status })
+            });
+            fetchLeads();
+        }
+
+        async function deleteLead(id) {
+            if (!confirm('Delete this quotation permanently?')) return;
+            await fetch(`/api/admin/inquiries/${id}`, {
+                method: 'DELETE',
+                headers: { 'x-admin-pin': savedPin }
+            });
+            fetchLeads();
+        }
+
+        function renderLeads() {
+            const container = document.getElementById('queriesContainer');
+            document.getElementById('statTotal').textContent = allLeads.length;
+            document.getElementById('statNew').textContent = allLeads.filter(l => l.status === 'New').length;
+            document.getElementById('statLatest').textContent = allLeads.length ? `${allLeads[0].name} (${allLeads[0].budget})` : 'No queries yet';
+
+            if (allLeads.length === 0) {
+                container.innerHTML = `<div class="p-12 text-center bg-[#121215] border border-neutral-800 text-neutral-500">No client quotation queries found yet.</div>`;
+                return;
+            }
+
+            container.innerHTML = allLeads.map(lead => {
+                const cleanPhone = (lead.phone || '').replace(/[^0-9]/g, '');
+                const dateFormatted = new Date(lead.submittedAt).toLocaleString('en-IN', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short'
+                });
+                const waMsg = encodeURIComponent(
+                    `Hello ${lead.name}, this is Crown & Crest Interiors regarding your quotation request (${lead.id}) for your ${lead.spaceType} project.`
+                );
+
+                return `
+          <div class="bg-[#121215] border border-neutral-800 p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-neutral-800 pb-4 mb-4 gap-3">
+              <div>
+                <span class="text-xs font-mono text-[#C6A87C] mr-3">${lead.id}</span>
+                <span class="text-xs text-neutral-400">Received: ${dateFormatted}</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <select onchange="updateStatus('${lead.id}', this.value)"
+                  class="bg-black border border-neutral-700 text-xs px-3 py-1.5 text-[#C6A87C]">
+                  <option value="New" ${lead.status === 'New' ? 'selected' : ''}>Status: New</option>
+                  <option value="Contacted" ${lead.status === 'Contacted' ? 'selected' : ''}>Status: Contacted</option>
+                  <option value="Quoted" ${lead.status === 'Quoted' ? 'selected' : ''}>Status: Quoted</option>
+                  <option value="Closed" ${lead.status === 'Closed' ? 'selected' : ''}>Status: Closed</option>
+                </select>
+                <button onclick="deleteLead('${lead.id}')" class="text-xs text-red-400 hover:underline px-2">Delete</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 text-sm mb-4">
+              <div>
+                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Client Name</p>
+                <p class="text-base font-medium text-white mt-1">${lead.name}</p>
+              </div>
+              <div>
+                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Phone Number</p>
+                <a href="tel:${lead.phone}" class="text-base font-medium text-emerald-400 hover:underline mt-1 block">${lead.phone}</a>
+              </div>
+              <div>
+                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Space Type</p>
+                <p class="text-sm font-medium text-white mt-1">${lead.spaceType}</p>
+              </div>
+              <div>
+                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Estimated Budget</p>
+                <p class="text-base font-semibold text-[#C6A87C] mt-1">${lead.budget}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-3 pt-2 border-t border-neutral-800">
+              <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank"
+                 class="px-4 py-2 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-xs uppercase tracking-wider hover:bg-emerald-700/50">
+                WhatsApp Client Now
+              </a>
+              <a href="tel:${lead.phone}"
+                 class="px-4 py-2 bg-neutral-800 text-neutral-200 text-xs uppercase tracking-wider hover:bg-neutral-700">
+                Call ${lead.phone}
+              </a>
+            </div>
+          </div>
+        `;
+            }).join('');
+        }
+
+        function exportCSV() {
+            if (!allLeads.length) return alert('No leads to export.');
+            const headers = ['ID', 'Date', 'Status', 'Name', 'Phone', 'SpaceType', 'Budget'];
+            const rows = allLeads.map(l => [
+                l.id, l.submittedAt, l.status, `"${l.name}"`, `"${l.phone}"`, `"${l.spaceType}"`, `"${l.budget}"`
+            ]);
+            const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'crown-and-crest-quotations.csv';
+            a.click();
+        }
+    </script>
+</body>
+
+</html>
