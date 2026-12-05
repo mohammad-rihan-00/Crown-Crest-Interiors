@@ -170,14 +170,12 @@
                 return;
             }
 
-            let clientId = '';
+            let clientId = '763971196871-4p5kftg4ljjdu542ir5pqjmr6l2c13ti.apps.googleusercontent.com';
             try {
                 const cfgRes = await fetch('/api/auth/google-config');
                 const cfg = await cfgRes.json();
-                clientId = cfg.clientId || '';
-            } catch (e) {
-                clientId = '';
-            }
+                if (cfg.clientId) clientId = cfg.clientId;
+            } catch (e) {}
 
             if (!clientId) {
                 const container = document.getElementById('googleBtnContainer');
