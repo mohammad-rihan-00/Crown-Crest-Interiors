@@ -12,8 +12,8 @@
     <style>
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
-            background-color: #FAFAFA;
-            color: #18181B;
+            background-color: #F7F3EC;
+            color: #2C221E;
         }
         .font-serif-editorial {
             font-family: 'Cormorant Garamond', serif;
@@ -21,30 +21,30 @@
     </style>
 </head>
 
-<body class="antialiased min-h-screen bg-[#FAFAFA] text-zinc-900">
+<body class="antialiased min-h-screen bg-[#F7F3EC] text-[#2C221E] selection:bg-[#2C221E] selection:text-[#F7F3EC]">
 
     <!-- Top Bar with Log Out -->
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-zinc-200">
+    <header class="sticky top-0 z-40 bg-[#FFFCF7]/95 backdrop-blur-md border-b border-[#E2D9CB]">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
             <a href="/" class="flex flex-col shrink-0">
-                <span class="font-serif-editorial text-lg sm:text-2xl tracking-[0.15em] uppercase text-zinc-900 font-medium leading-none">
+                <span class="font-serif-editorial text-lg sm:text-2xl tracking-[0.15em] uppercase text-[#2C221E] font-medium leading-none">
                     Crown &amp; Crest
                 </span>
-                <span class="text-[8px] sm:text-[10px] tracking-[0.25em] text-zinc-500 uppercase mt-1 leading-none">
+                <span class="text-[8px] sm:text-[10px] tracking-[0.25em] text-[#9A7B48] uppercase mt-1 leading-none">
                     Estimated Quotations
                 </span>
             </a>
 
             <div class="flex items-center gap-3 sm:gap-5">
                 <div id="clientInfoBadge" class="hidden sm:block text-right text-xs">
-                    <p id="clientNameDisplay" class="font-medium text-zinc-900"></p>
-                    <p id="clientEmailDisplay" class="text-[11px] text-zinc-500"></p>
+                    <p id="clientNameDisplay" class="font-medium text-[#2C221E]"></p>
+                    <p id="clientEmailDisplay" class="text-[11px] text-[#6B5D54]"></p>
                 </div>
-                <a href="/about" class="text-[11px] uppercase tracking-widest text-zinc-600 hover:text-zinc-900 whitespace-nowrap">
+                <a href="/about" class="text-[11px] uppercase tracking-widest text-[#6B5D54] hover:text-[#2C221E] whitespace-nowrap">
                     About &amp; Quality
                 </a>
                 <button type="button" onclick="logoutClient()"
-                    class="px-4 py-2 bg-zinc-900 text-white text-[11px] uppercase tracking-[0.16em] font-medium hover:bg-zinc-700 transition whitespace-nowrap">
+                    class="px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-[0.16em] font-medium hover:bg-[#43342D] transition whitespace-nowrap">
                     Log Out
                 </button>
             </div>
@@ -53,41 +53,41 @@
 
     <main id="estimatorMain" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
         <div>
-            <p class="text-[10px] sm:text-xs uppercase tracking-[0.28em] text-zinc-500 font-medium mb-2">
+            <p class="text-[10px] sm:text-xs uppercase tracking-[0.28em] text-[#9A7B48] font-semibold mb-2">
                 Home Interior Estimator • Andhra Pradesh
             </p>
-            <h1 class="font-serif-editorial text-3xl sm:text-5xl text-zinc-900 font-normal">
+            <h1 class="font-serif-editorial text-3xl sm:text-5xl text-[#2C221E] font-normal">
                 Choose Your Package &amp; Work
             </h1>
         </div>
 
         <!-- Step 1: Choose Package -->
         <section class="space-y-4">
-            <h2 class="text-xs uppercase tracking-[0.22em] text-zinc-700 font-semibold">1. Choose Your Package</h2>
+            <h2 class="text-xs uppercase tracking-[0.22em] text-[#6B5D54] font-semibold">1. Choose Your Package</h2>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <button type="button" data-cat="budget" onclick="selectCategory('budget')"
-                    class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Budget • Starting ₹1,099 / sq.ft</p>
-                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Budget (Essential)</h3>
-                    <p class="text-xs text-zinc-600 leading-relaxed">
+                    class="cat-card text-left p-6 bg-[#FFFCF7] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F]">Budget • Starting ₹1,099 / sq.ft</p>
+                    <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Budget (Essential)</h3>
+                    <p class="text-xs text-[#6B5D54] leading-relaxed">
                         Simple, clean finishes with standard boards, laminate shutters, and basic hardware.
                     </p>
                 </button>
 
                 <button type="button" data-cat="mid" onclick="selectCategory('mid')"
-                    class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium">Mid-Range • Starting ₹1,699 / sq.ft</p>
-                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Mid-Range (Signature)</h3>
-                    <p class="text-xs text-zinc-600 leading-relaxed">
+                    class="cat-card text-left p-6 bg-[#FFFCF7] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Mid-Range • Starting ₹1,699 / sq.ft</p>
+                    <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Mid-Range (Signature)</h3>
+                    <p class="text-xs text-[#6B5D54] leading-relaxed">
                         Better plywood, acrylic or premium laminates, soft-close drawers, and custom units.
                     </p>
                 </button>
 
                 <button type="button" data-cat="premium" onclick="selectCategory('premium')"
-                    class="cat-card text-left p-6 bg-white border border-zinc-300 hover:border-zinc-900 transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-800 font-semibold">Premium • Starting ₹2,799 / sq.ft</p>
-                    <h3 class="font-serif-editorial text-2xl text-zinc-900">Premium (Prestige)</h3>
-                    <p class="text-xs text-zinc-600 leading-relaxed">
+                    class="cat-card text-left p-6 bg-[#FFFCF7] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F] font-semibold">Premium • Starting ₹2,799 / sq.ft</p>
+                    <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Premium (Prestige)</h3>
+                    <p class="text-xs text-[#6B5D54] leading-relaxed">
                         Top-grade plywood, veneer or PU finishes, branded hardware, feature walls, and lighting.
                     </p>
                 </button>
@@ -95,17 +95,17 @@
         </section>
 
         <!-- Step 2: Home Details & Work Selection -->
-        <section id="workTypeSection" class="hidden bg-white border border-zinc-200 p-6 sm:p-8 space-y-6">
-            <div class="border-b border-zinc-200 pb-4">
-                <p id="selectedCategoryLabel" class="text-[10px] uppercase tracking-[0.24em] text-zinc-500 font-semibold"></p>
-                <h2 class="font-serif-editorial text-2xl sm:text-3xl text-zinc-900">2. Select Your Home Size &amp; Rooms</h2>
+        <section id="workTypeSection" class="hidden bg-[#FFFCF7] border border-[#E2D9CB] p-6 sm:p-8 space-y-6 shadow-[0_20px_50px_-15px_rgba(44,34,30,0.08)]">
+            <div class="border-b border-[#E2D9CB] pb-4">
+                <p id="selectedCategoryLabel" class="text-[10px] uppercase tracking-[0.24em] text-[#9A7B48] font-semibold"></p>
+                <h2 class="font-serif-editorial text-2xl sm:text-3xl text-[#2C221E]">2. Select Your Home Size &amp; Rooms</h2>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Home Type</label>
+                    <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">Home Type</label>
                     <select id="spaceTypeInput" onchange="calculateEstimate()"
-                        class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none">
+                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-sm text-[#2C221E] outline-none">
                         <option value="2 BHK Home">2 BHK Home</option>
                         <option value="3 BHK Home" selected>3 BHK Home</option>
                         <option value="Independent House / Villa">Independent House / Villa</option>
@@ -114,32 +114,32 @@
                 </div>
 
                 <div>
-                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Carpet Area (sq.ft)</label>
+                    <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">Carpet Area (sq.ft)</label>
                     <input type="number" id="sqFtInput" min="200" max="15000" step="50" value="1200" oninput="calculateEstimate()"
-                        class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-sm text-[#2C221E] outline-none" />
                 </div>
 
                 <div>
-                    <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">Site Location</label>
+                    <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">Site Location</label>
                     <input type="text" id="locationInput" value="Anantapur"
-                        class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-sm outline-none" />
+                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-sm text-[#2C221E] outline-none" />
                 </div>
             </div>
 
             <div>
-                <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-semibold mb-3">
+                <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-semibold mb-3">
                     Select What You Need (Choose Full Home or Individual Items)
                 </label>
                 <div id="workOptionsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
             </div>
 
             <!-- Step 3: Estimated Quotation Output -->
-            <div id="estimateOutput" class="pt-6 border-t border-zinc-200 space-y-5">
-                <div class="p-5 sm:p-6 bg-zinc-50 border border-zinc-200 space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-500 font-medium">Estimated Quotation (Before GST)</p>
-                    <p id="estimateRangeText" class="font-serif-editorial text-3xl sm:text-4xl text-zinc-900">Select items above</p>
-                    <p id="estimateBreakdownText" class="text-xs text-zinc-600"></p>
-                    <p class="text-[11px] text-zinc-500 pt-1">
+            <div id="estimateOutput" class="pt-6 border-t border-[#E2D9CB] space-y-5">
+                <div class="p-5 sm:p-6 bg-[#EFE7DA] border border-[#D8CEBE] space-y-2">
+                    <p class="text-[10px] uppercase tracking-[0.25em] text-[#8C6D3F] font-semibold">Estimated Quotation (Before GST)</p>
+                    <p id="estimateRangeText" class="font-serif-editorial text-3xl sm:text-4xl text-[#2C221E]">Select items above</p>
+                    <p id="estimateBreakdownText" class="text-xs text-[#5C4E46]"></p>
+                    <p class="text-[11px] text-[#6B5D54] pt-1">
                         * This is an approx number for planning (before GST). If you want an exact quotation, send an exact quotation request below.
                     </p>
                 </div>
@@ -147,24 +147,24 @@
                 <!-- Exact Quotation Request Form -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">
+                        <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">
                             Phone / WhatsApp Number *
                         </label>
                         <input type="tel" id="exactPhoneInput" required placeholder="Enter phone or WhatsApp number"
-                            class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                            class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
                     </div>
                     <div>
-                        <label class="block text-[10px] uppercase tracking-widest text-zinc-600 font-medium mb-1.5">
+                        <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">
                             Extra Notes (Optional)
                         </label>
                         <input type="text" id="exactNotesInput" placeholder="Any extra details or timeline"
-                            class="w-full min-h-[44px] bg-zinc-50 border border-zinc-300 px-3 py-2 text-base sm:text-sm outline-none" />
+                            class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
                     </div>
                 </div>
 
                 <div>
                     <button type="button" onclick="sendExactQuotationRequest()" id="exactQuoteBtn"
-                        class="w-full sm:w-auto px-7 py-4 bg-zinc-900 text-white text-xs uppercase tracking-[0.22em] font-semibold hover:bg-zinc-700 transition">
+                        class="w-full sm:w-auto px-7 py-4 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-[0.22em] font-semibold hover:bg-[#43342D] transition">
                         Send Exact Quotation Request &rarr;
                     </button>
                 </div>
@@ -175,7 +175,6 @@
     </main>
 
     <script>
-        // Aligned with Andhra Pradesh carpet-area benchmarks & Crown & Crest package starting rates
         const CATEGORY_CONFIG = {
             budget: {
                 label: 'Budget (Essential)',
@@ -227,14 +226,6 @@
             window.location.href = '/';
         }
 
-        function formatLakhsOrRupees(amount) {
-            if (amount >= 100000) {
-                const lakhs = (amount / 100000).toFixed(2).replace(/\.00$/, '');
-                return `₹${amount.toLocaleString('en-IN')} (~₹${lakhs}L)`;
-            }
-            return `₹${amount.toLocaleString('en-IN')}`;
-        }
-
         function selectCategory(catKey) {
             activeCategory = catKey;
             const config = CATEGORY_CONFIG[catKey];
@@ -246,17 +237,17 @@
                 const tags = card.querySelectorAll('p');
 
                 if (isSelected) {
-                    card.className = 'cat-card text-left p-6 bg-zinc-900 text-white border border-zinc-900 transition space-y-2';
-                    if (tags[0]) tags[0].className = 'text-[10px] uppercase tracking-[0.2em] text-amber-300 font-medium';
-                    card.querySelector('h3').className = 'font-serif-editorial text-2xl text-white';
-                    if (tags[1]) tags[1].className = 'text-xs text-zinc-300 leading-relaxed';
+                    card.className = 'cat-card text-left p-6 bg-[#2C221E] text-[#F7F3EC] border border-[#2C221E] transition space-y-2';
+                    if (tags[0]) tags[0].className = 'text-[10px] uppercase tracking-[0.2em] text-[#D8B982] font-medium';
+                    card.querySelector('h3').className = 'font-serif-editorial text-2xl text-[#FFFCF7]';
+                    if (tags[1]) tags[1].className = 'text-xs text-[#E2D9CB] leading-relaxed';
                 } else {
-                    card.className = 'cat-card text-left p-6 bg-white text-zinc-900 border border-zinc-300 hover:border-zinc-900 transition space-y-2';
+                    card.className = 'cat-card text-left p-6 bg-[#FFFCF7] text-[#2C221E] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2';
                     if (tags[0]) tags[0].className = idx === 1
-                        ? 'text-[10px] uppercase tracking-[0.2em] text-amber-700 font-medium'
-                        : 'text-[10px] uppercase tracking-[0.2em] text-zinc-500';
-                    card.querySelector('h3').className = 'font-serif-editorial text-2xl text-zinc-900';
-                    if (tags[1]) tags[1].className = 'text-xs text-zinc-600 leading-relaxed';
+                        ? 'text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold'
+                        : 'text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F]';
+                    card.querySelector('h3').className = 'font-serif-editorial text-2xl text-[#2C221E]';
+                    if (tags[1]) tags[1].className = 'text-xs text-[#6B5D54] leading-relaxed';
                 }
             });
 
@@ -278,11 +269,11 @@
                     <button type="button" onclick="toggleWorkType('${w.id}')"
                         class="text-left p-4 border transition flex items-start justify-between gap-3 ${
                             active
-                                ? 'border-zinc-900 bg-zinc-900 text-white'
-                                : 'border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-zinc-900'
+                                ? 'border-[#2C221E] bg-[#2C221E] text-[#F7F3EC]'
+                                : 'border-[#D8CEBE] bg-[#F7F3EC] text-[#2C221E] hover:border-[#2C221E]'
                         }">
-                        <span class="text-sm font-medium ${active ? 'text-white' : 'text-zinc-900'}">${w.name}</span>
-                        <span class="text-xs uppercase tracking-wider shrink-0 ${active ? 'text-amber-300' : 'text-zinc-500'}">
+                        <span class="text-sm font-medium ${active ? 'text-[#FFFCF7]' : 'text-[#2C221E]'}">${w.name}</span>
+                        <span class="text-xs uppercase tracking-wider shrink-0 ${active ? 'text-[#D8B982]' : 'text-[#8C6D3F]'}">
                             ${active ? '✓ Selected' : '+ Select'}
                         </span>
                     </button>
@@ -409,7 +400,7 @@
                             <strong>Exact Quotation Request Sent!</strong> Reference ID: <strong>${result.inquiryId}</strong>.
                         </div>
                         <a href="${waUrl}" target="_blank" rel="noopener noreferrer"
-                           class="inline-block px-4 py-2 bg-zinc-900 text-white text-xs uppercase tracking-widest font-medium">
+                           class="inline-block px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-widest font-medium">
                             Open WhatsApp with Request &rarr;
                         </a>
                     `;
