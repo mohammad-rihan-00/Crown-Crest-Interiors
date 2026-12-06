@@ -25,15 +25,15 @@
     <div id="loginModal" class="max-w-md mx-auto mt-24 bg-[#121215] border border-neutral-800 p-8 shadow-2xl">
         <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C] mb-2">Crown &amp; Crest Interiors</p>
         <h1 class="text-2xl font-light mb-6">Admin Command Center</h1>
-        <label class="block text-xs uppercase tracking-widest text-neutral-400 mb-2">Enter Admin PIN</label>
-        <input type="password" id="pinInput" placeholder="Enter Admin PIN"
+        <label class="block text-xs uppercase tracking-widest text-neutral-400 mb-2">Enter Admin Password</label>
+        <input type="password" id="pinInput" placeholder="Enter Admin Password"
             onkeydown="if(event.key==='Enter') unlockAdmin()"
             class="w-full bg-black border border-neutral-700 px-4 py-3 text-base sm:text-sm mb-4 outline-none focus:border-[#C6A87C] rounded-none" />
         <button onclick="unlockAdmin()"
             class="w-full py-3 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90 transition">
             Access Client Quotations
         </button>
-        <p id="loginError" class="text-xs text-red-400 mt-3 hidden">Incorrect Admin PIN.</p>
+        <p id="loginError" class="text-xs text-red-400 mt-3 hidden">Incorrect Admin password.</p>
     </div>
 
     <!-- Main Dashboard -->
@@ -56,6 +56,10 @@
                 <button onclick="fetchLeads()"
                     class="px-4 py-2 bg-[#C6A87C] text-black font-semibold text-xs uppercase tracking-wider">
                     Refresh Leads
+                </button>
+                <button onclick="logoutAdmin()"
+                    class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-xs uppercase tracking-wider text-neutral-300 hover:border-red-400 hover:text-red-300">
+                    Log Out
                 </button>
             </div>
         </div>
@@ -132,32 +136,55 @@
     </div>
 
     <script>
-        let savedPin = '';
+        let adminToken = sessionStorage.getItem('cc_admin_token') || '';
         let allLeads = [];
 
-        async function unlockAdmin() {
-            const pin = document.getElementById('pinInput').value.trim();
-            const res = await fetch('/api/admin/inquiries', {
-                headers: { 'x-admin-pin': pin }
-            });
+        function adminAuthHeaders(extra = {}) {
+            return { ...extra, 'Authorization': `Bearer ${adminToken}` };
+        }
 
-            if (!res.ok) {
-                document.getElementById('loginError').classList.remove('hidden');
+        function logoutAdmin() {
+            adminToken = '';
+            sessionStorage.removeItem('cc_admin_token');
+            document.getElementById('pinInput').value = '';
+            document.getElementById('dashboardContent').classList.add('hidden');
+            document.getElementById('loginModal').classList.remove('hidden');
+        }
+
+        async function unlockAdmin() {
+            const password = document.getElementById('pinInput').value.trim();
+            const errEl = document.getElementById('loginError');
+            errEl.classList.add('hidden');
+
+            const res = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (!res.ok || !data.success || !data.token) {
+                errEl.textContent = data.error || 'Incorrect Admin password.';
+                errEl.classList.remove('hidden');
                 return;
             }
 
-            savedPin = pin;
-            const data = await res.json();
-            allLeads = data.leads || [];
+            adminToken = data.token;
+            sessionStorage.setItem('cc_admin_token', adminToken);
             document.getElementById('loginModal').classList.add('hidden');
             document.getElementById('dashboardContent').classList.remove('hidden');
-            renderLeads();
+            await fetchLeads();
         }
 
         async function fetchLeads() {
+            if (!adminToken) return;
             const res = await fetch('/api/admin/inquiries', {
-                headers: { 'x-admin-pin': savedPin }
+                headers: adminAuthHeaders()
             });
+            if (res.status === 401 || res.status === 403) {
+                logoutAdmin();
+                return;
+            }
             if (res.ok) {
                 const data = await res.json();
                 allLeads = data.leads || [];
@@ -168,7 +195,7 @@
         async function updateStatus(id, status) {
             await fetch(`/api/admin/inquiries/${id}`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
+                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ status })
             });
             fetchLeads();
@@ -178,7 +205,7 @@
             if (!confirm('Delete this quotation permanently?')) return;
             await fetch(`/api/admin/inquiries/${id}`, {
                 method: 'DELETE',
-                headers: { 'x-admin-pin': savedPin }
+                headers: adminAuthHeaders()
             });
             fetchLeads();
         }
@@ -314,8 +341,9 @@
         let allClients = [];
 
         async function fetchClients() {
+            if (!adminToken) return;
             const res = await fetch('/api/admin/clients', {
-                headers: { 'x-admin-pin': savedPin }
+                headers: adminAuthHeaders()
             });
             if (res.ok) {
                 const data = await res.json();
@@ -368,7 +396,7 @@
         const _baseUnlockAdmin = unlockAdmin;
         unlockAdmin = async function () {
             await _baseUnlockAdmin();
-            if (savedPin) {
+            if (adminToken) {
                 await fetchClients();
             }
         };
@@ -376,7 +404,7 @@
         const _baseFetchLeads = fetchLeads;
         fetchLeads = async function () {
             await _baseFetchLeads();
-            if (savedPin) {
+            if (adminToken) {
                 await fetchClients();
             }
         };
@@ -387,9 +415,9 @@
         let googleLoginLogs = [];
 
         async function fetchGoogleClientData() {
-            if (!savedPin) return;
+            if (!adminToken) return;
             const res = await fetch('/api/admin/google-clients', {
-                headers: { 'x-admin-pin': savedPin }
+                headers: adminAuthHeaders()
             });
             if (res.ok) {
                 const data = await res.json();
@@ -462,7 +490,7 @@
         const _origUnlockAdmin = unlockAdmin;
         unlockAdmin = async function () {
             await _origUnlockAdmin();
-            if (savedPin) {
+            if (adminToken) {
                 await fetchGoogleClientData();
             }
         };
@@ -470,10 +498,18 @@
         const _origFetchLeads = fetchLeads;
         fetchLeads = async function () {
             await _origFetchLeads();
-            if (savedPin) {
+            if (adminToken) {
                 await fetchGoogleClientData();
             }
         };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            if (adminToken) {
+                document.getElementById('loginModal').classList.add('hidden');
+                document.getElementById('dashboardContent').classList.remove('hidden');
+                fetchLeads();
+            }
+        });
     </script>
 </body>
 

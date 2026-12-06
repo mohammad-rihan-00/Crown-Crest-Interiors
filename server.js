@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
 const path = require('path');
 const fs = require('fs');
@@ -16,7 +17,8 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const ADMIN_PIN = process.env.ADMIN_PIN || '2026';
+const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
+const ADMIN_FALLBACK_PIN = process.env.ADMIN_PIN || '';
 const JWT_SECRET = process.env.JWT_SECRET || 'change_this_jwt_secret_in_env';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '763971196871-4p5kftg4ljjdu542ir5pqjmr6l2c13ti.apps.googleusercontent.com';
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
@@ -293,12 +295,98 @@ app.post('/api/inquiries', async (req, res) => {
     }
 });
 
-// 2. ADMIN API: Fetch all inquiries (Protected by Admin PIN)
-app.get('/api/admin/inquiries', async (req, res) => {
-    const pin = req.headers['x-admin-pin'];
-    if (pin !== ADMIN_PIN) {
-        return res.status(401).json({ success: false, error: 'Invalid Admin PIN' });
+// Admin Auth & Brute-Force Protection
+const adminLoginAttempts = new Map();
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+function checkAdminRateLimit(ip) {
+    const now = Date.now();
+    const record = adminLoginAttempts.get(ip);
+    if (!record || now > record.resetAt) {
+        return { allowed: true };
     }
+    if (record.count >= MAX_LOGIN_ATTEMPTS) {
+        const retryMinutes = Math.ceil((record.resetAt - now) / 60000);
+        return { allowed: false, retryMinutes };
+    }
+    return { allowed: true };
+}
+
+function recordFailedAdminLogin(ip) {
+    const now = Date.now();
+    const record = adminLoginAttempts.get(ip);
+    if (!record || now > record.resetAt) {
+        adminLoginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    } else {
+        record.count += 1;
+    }
+}
+
+async function verifyAdminPassword(candidate) {
+    const input = String(candidate || '');
+    if (!input) return false;
+    if (ADMIN_PASSWORD_HASH) {
+        return bcrypt.compare(input, ADMIN_PASSWORD_HASH);
+    }
+    if (ADMIN_FALLBACK_PIN) {
+        const a = Buffer.from(input);
+        const b = Buffer.from(ADMIN_FALLBACK_PIN);
+        return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    return false;
+}
+
+function requireAdminAuth(req, res, next) {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!token) {
+        return res.status(401).json({ success: false, error: 'Admin authentication required.' });
+    }
+    try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded.role !== 'admin') {
+            return res.status(403).json({ success: false, error: 'Forbidden' });
+        }
+        req.adminUser = decoded;
+        next();
+    } catch (err) {
+        return res.status(401).json({ success: false, error: 'Session expired. Please sign in again.' });
+    }
+}
+
+// 2A. ADMIN LOGIN (Bcrypt-verified + Rate-limited -> Signed 12h JWT)
+app.post('/api/admin/login', async (req, res) => {
+    const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+    const rate = checkAdminRateLimit(clientIp);
+    if (!rate.allowed) {
+        return res.status(429).json({
+            success: false,
+            error: `Too many failed attempts. Try again in ${rate.retryMinutes} minute(s).`
+        });
+    }
+
+    if (!ADMIN_PASSWORD_HASH && !ADMIN_FALLBACK_PIN) {
+        return res.status(500).json({
+            success: false,
+            error: 'Admin password is not configured on the server.'
+        });
+    }
+
+    const password = req.body?.password || req.body?.pin || '';
+    const valid = await verifyAdminPassword(password);
+    if (!valid) {
+        recordFailedAdminLogin(clientIp);
+        return res.status(401).json({ success: false, error: 'Incorrect Admin password.' });
+    }
+
+    adminLoginAttempts.delete(clientIp);
+    const token = jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '12h' });
+    res.json({ success: true, token });
+});
+
+// 2. ADMIN API: Fetch all inquiries (Protected by Admin JWT)
+app.get('/api/admin/inquiries', requireAdminAuth, async (req, res) => {
     try {
         const inquiries = await Inquiry.find().sort({ submittedAt: -1 });
         res.json({ success: true, total: inquiries.length, leads: inquiries });
@@ -308,10 +396,7 @@ app.get('/api/admin/inquiries', async (req, res) => {
 });
 
 // 3. ADMIN API: Update lead status
-app.patch('/api/admin/inquiries/:id', async (req, res) => {
-    const pin = req.headers['x-admin-pin'];
-    if (pin !== ADMIN_PIN) return res.status(401).json({ success: false, error: 'Unauthorized' });
-
+app.patch('/api/admin/inquiries/:id', requireAdminAuth, async (req, res) => {
     try {
         const updated = await Inquiry.findOneAndUpdate(
             { id: req.params.id },
@@ -325,10 +410,7 @@ app.patch('/api/admin/inquiries/:id', async (req, res) => {
 });
 
 // 4. ADMIN API: Delete lead
-app.delete('/api/admin/inquiries/:id', async (req, res) => {
-    const pin = req.headers['x-admin-pin'];
-    if (pin !== ADMIN_PIN) return res.status(401).json({ success: false, error: 'Unauthorized' });
-
+app.delete('/api/admin/inquiries/:id', requireAdminAuth, async (req, res) => {
     try {
         await Inquiry.findOneAndDelete({ id: req.params.id });
         res.json({ success: true });
@@ -337,12 +419,8 @@ app.delete('/api/admin/inquiries/:id', async (req, res) => {
     }
 });
 
-// 5. ADMIN API: Fetch registered client accounts (Protected by Admin PIN)
-app.get('/api/admin/clients', async (req, res) => {
-    const pin = req.headers['x-admin-pin'];
-    if (pin !== ADMIN_PIN) {
-        return res.status(401).json({ success: false, error: 'Invalid Admin PIN' });
-    }
+// 5. ADMIN API: Fetch registered client accounts (Protected by Admin JWT)
+app.get('/api/admin/clients', requireAdminAuth, async (req, res) => {
     try {
         const clients = await User.find({}, { passwordHash: 0 }).sort({ createdAt: -1 });
         res.json({ success: true, total: clients.length, clients });
@@ -515,11 +593,7 @@ app.post('/api/quotations/exact-request', async (req, res) => {
 });
 
 // Admin endpoints for Google-logged-in clients & login logs
-app.get('/api/admin/google-clients', async (req, res) => {
-    const pin = req.headers['x-admin-pin'];
-    if (pin !== ADMIN_PIN) {
-        return res.status(401).json({ success: false, error: 'Invalid Admin PIN' });
-    }
+app.get('/api/admin/google-clients', requireAdminAuth, async (req, res) => {
     try {
         const accounts = await ClientAccount.find().sort({ lastLoginAt: -1 });
         const logs = await LoginLog.find().sort({ loggedInAt: -1 }).limit(50);
@@ -563,6 +637,6 @@ app.listen(PORT, '0.0.0.0', () => {
     console.log(`CROWN & CREST INTERIORS - CLOUD SERVER RUNNING`);
     console.log(`Local URL:   http://localhost:${PORT}`);
     console.log(`Alternative: http://127.0.0.1:${PORT}`);
-    console.log(`Admin Panel: http://localhost:${PORT}/admin (PIN: ${ADMIN_PIN})`);
+    console.log(`Admin Panel: http://localhost:${PORT}/admin (Encrypted Auth Enabled)`);
     console.log(`====================================================`);
 });
