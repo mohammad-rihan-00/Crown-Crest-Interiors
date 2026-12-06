@@ -532,6 +532,10 @@ app.get('/about', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'about.html'));
 });
 
+app.get('/turnkey', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'turnkey.html'));
+});
+
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
