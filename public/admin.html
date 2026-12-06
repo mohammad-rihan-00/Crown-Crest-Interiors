@@ -3,9 +3,20 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Admin Portal | Crown &amp; Crest Interiors</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        html, body {
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            -webkit-tap-highlight-color: transparent;
+        }
+        a, button {
+            touch-action: manipulation;
+        }
+    </style>
 </head>
 
 <body class="bg-[#0B0B0C] text-[#F4F1EA] min-h-screen font-sans p-4 md:p-10">
@@ -17,7 +28,7 @@
         <label class="block text-xs uppercase tracking-widest text-neutral-400 mb-2">Enter Admin PIN</label>
         <input type="password" id="pinInput" placeholder="Enter Admin PIN"
             onkeydown="if(event.key==='Enter') unlockAdmin()"
-            class="w-full bg-black border border-neutral-700 px-4 py-3 text-sm mb-4 outline-none focus:border-[#C6A87C]" />
+            class="w-full bg-black border border-neutral-700 px-4 py-3 text-base sm:text-sm mb-4 outline-none focus:border-[#C6A87C] rounded-none" />
         <button onclick="unlockAdmin()"
             class="w-full py-3 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90 transition">
             Access Client Quotations
@@ -69,7 +80,7 @@
         <div class="flex flex-col sm:flex-row gap-3 mb-6">
             <input type="text" id="searchInput" oninput="renderLeads()"
                 placeholder="Search by client name, phone, location, or space..."
-                class="flex-1 bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-4 py-2.5 text-sm outline-none" />
+                class="flex-1 bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-4 py-2.5 text-base sm:text-sm outline-none rounded-none" />
             <select id="statusFilter" onchange="renderLeads()"
                 class="bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-4 py-2.5 text-xs uppercase tracking-wider text-[#C6A87C] outline-none">
                 <option value="ALL">All Statuses</option>

@@ -3,20 +3,32 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Estimated Quotations | Crown &amp; Crest Interiors</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link
         href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
         rel="stylesheet">
     <style>
-        body {
+        html, body {
             font-family: 'Plus Jakarta Sans', sans-serif;
             background-color: #F7F3EC;
             color: #2C221E;
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            -webkit-tap-highlight-color: transparent;
         }
         .font-serif-editorial {
             font-family: 'Cormorant Garamond', serif;
+        }
+        a, button {
+            touch-action: manipulation;
+        }
+        input, select, textarea {
+            -webkit-appearance: none;
+            appearance: none;
+            border-radius: 0;
         }
     </style>
 </head>
@@ -105,7 +117,7 @@
                 <div>
                     <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">Home Type</label>
                     <select id="spaceTypeInput" onchange="calculateEstimate()"
-                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-sm text-[#2C221E] outline-none">
+                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none">
                         <option value="2 BHK Home">2 BHK Home</option>
                         <option value="3 BHK Home" selected>3 BHK Home</option>
                         <option value="Independent House / Villa">Independent House / Villa</option>
@@ -116,13 +128,13 @@
                 <div>
                     <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">Carpet Area (sq.ft)</label>
                     <input type="number" id="sqFtInput" min="200" max="15000" step="50" value="1200" oninput="calculateEstimate()"
-                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-sm text-[#2C221E] outline-none" />
+                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
                 </div>
 
                 <div>
                     <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">Site Location</label>
                     <input type="text" id="locationInput" value="Anantapur"
-                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-sm text-[#2C221E] outline-none" />
+                        class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
                 </div>
             </div>
 

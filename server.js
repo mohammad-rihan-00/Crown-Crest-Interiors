@@ -29,6 +29,7 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || '';
 // ==========================================
 
+app.disable('x-powered-by');
 app.use(cors());
 app.use((req, res, next) => {
     console.log(`[REQUEST] ${req.method} ${req.url}`);
@@ -36,7 +37,15 @@ app.use((req, res, next) => {
 });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res, filePath) => {
+        if (/\.(jpg|jpeg|png|webp|svg|ico|woff2?)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+        } else {
+            res.setHeader('Cache-Control', 'no-cache');
+        }
+    }
+}));
 
 // Connect to MongoDB Atlas Cloud Vault (with short timeout to avoid blocking)
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 })

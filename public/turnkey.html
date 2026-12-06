@@ -3,21 +3,30 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Turnkey Model | Crown &amp; Crest Interiors — Anantapur</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link
         href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
         rel="stylesheet">
     <style>
-        body {
+        html, body {
             font-family: 'Plus Jakarta Sans', sans-serif;
             background-color: #F7F3EC;
             color: #2C221E;
-            overflow-x: hidden;
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            -webkit-tap-highlight-color: transparent;
         }
         .font-serif-editorial {
             font-family: 'Cormorant Garamond', serif;
+        }
+        a, button {
+            touch-action: manipulation;
+        }
+        .safe-bottom {
+            padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
         }
     </style>
 </head>
@@ -35,21 +44,21 @@
                     Interiors &amp; Architecture
                 </span>
             </a>
-            <nav class="flex items-center gap-3 sm:gap-7">
+            <nav class="flex items-center gap-2 sm:gap-7">
                 <a href="/"
-                    class="text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#6B5D54] hover:text-[#2C221E] font-medium transition whitespace-nowrap">
+                    class="hidden sm:inline-block text-[11px] uppercase tracking-[0.18em] text-[#6B5D54] hover:text-[#2C221E] font-medium transition whitespace-nowrap">
                     Home
                 </a>
                 <a href="/turnkey"
-                    class="text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#2C221E] font-semibold border-b border-[#2C221E] pb-0.5 whitespace-nowrap">
-                    Turnkey Model
+                    class="text-[9.5px] sm:text-[11px] uppercase tracking-[0.1em] sm:tracking-[0.18em] text-[#2C221E] font-semibold border-b border-[#2C221E] pb-0.5 whitespace-nowrap">
+                    Turnkey
                 </a>
                 <a href="/about"
-                    class="text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#6B5D54] hover:text-[#2C221E] font-medium transition whitespace-nowrap">
+                    class="text-[9.5px] sm:text-[11px] uppercase tracking-[0.1em] sm:tracking-[0.18em] text-[#6B5D54] hover:text-[#2C221E] font-medium transition whitespace-nowrap">
                     About
                 </a>
                 <a href="/#quote"
-                    class="px-3.5 py-2 sm:px-5 sm:py-2.5 bg-[#2C221E] text-[#F7F3EC] font-medium text-[10px] sm:text-xs uppercase tracking-[0.14em] sm:tracking-widest hover:bg-[#43342D] transition whitespace-nowrap">
+                    class="px-3 py-2 sm:px-5 sm:py-2.5 bg-[#2C221E] text-[#F7F3EC] font-medium text-[9.5px] sm:text-xs uppercase tracking-[0.12em] sm:tracking-widest hover:bg-[#43342D] transition whitespace-nowrap">
                     Get Quote
                 </a>
             </nav>
@@ -251,7 +260,7 @@
     </footer>
 
     <!-- Sticky Mobile Action Bar -->
-    <div class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFCF7]/95 backdrop-blur-md border-t border-[#E2D9CB] px-3 py-2.5 flex items-center gap-2.5">
+    <div class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFCF7]/95 backdrop-blur-md border-t border-[#E2D9CB] px-3 pt-2.5 safe-bottom flex items-center gap-2.5">
         <a href="https://wa.me/917981103495?text=Hello%20Crown%20%26%20Crest%20Interiors%2C%20I%20want%20to%20discuss%20a%20turnkey%20project."
             target="_blank" rel="noopener noreferrer"
             class="flex-1 min-h-[42px] flex items-center justify-center border border-[#2C221E] text-[#2C221E] text-[11px] uppercase tracking-[0.16em] font-semibold">
