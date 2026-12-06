@@ -67,7 +67,7 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <button type="button" data-cat="budget" onclick="selectCategory('budget')"
                     class="cat-card text-left p-6 bg-[#FFFCF7] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F]">Budget • Starting ₹1,099 / sq.ft</p>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F]">Budget • Starting ₹683 / sq.ft</p>
                     <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Budget (Essential)</h3>
                     <p class="text-xs text-[#6B5D54] leading-relaxed">
                         Simple, clean finishes with standard boards, laminate shutters, and basic hardware.
@@ -76,7 +76,7 @@
 
                 <button type="button" data-cat="mid" onclick="selectCategory('mid')"
                     class="cat-card text-left p-6 bg-[#FFFCF7] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Mid-Range • Starting ₹1,699 / sq.ft</p>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Mid-Range • Starting ₹963 / sq.ft</p>
                     <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Mid-Range (Signature)</h3>
                     <p class="text-xs text-[#6B5D54] leading-relaxed">
                         Better plywood, acrylic or premium laminates, soft-close drawers, and custom units.
@@ -85,7 +85,7 @@
 
                 <button type="button" data-cat="premium" onclick="selectCategory('premium')"
                     class="cat-card text-left p-6 bg-[#FFFCF7] border border-[#D8CEBE] hover:border-[#2C221E] transition space-y-2">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F] font-semibold">Premium • Starting ₹2,799 / sq.ft</p>
+                    <p class="text-[10px] uppercase tracking-[0.2em] text-[#8C6D3F] font-semibold">Premium • Starting ₹1,330 / sq.ft</p>
                     <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Premium (Prestige)</h3>
                     <p class="text-xs text-[#6B5D54] leading-relaxed">
                         Top-grade plywood, veneer or PU finishes, branded hardware, feature walls, and lighting.
@@ -178,7 +178,7 @@
         const CATEGORY_CONFIG = {
             budget: {
                 label: 'Budget (Essential)',
-                minRatePerSqFt: 1099,
+                minRatePerSqFt: 683,
                 maxRatePerSqFt: 1300,
                 works: [
                     { id: 'full_budget', name: 'Full Home Interiors (Kitchen, Wardrobes, TV Unit, Ceiling & Painting)', share: 1.0, isFull: true },
@@ -191,7 +191,7 @@
             },
             mid: {
                 label: 'Mid-Range (Signature)',
-                minRatePerSqFt: 1699,
+                minRatePerSqFt: 963,
                 maxRatePerSqFt: 2400,
                 works: [
                     { id: 'full_mid', name: 'Full Home Interiors (Better Plywood, Acrylic/Laminate, Soft-Close & Ceiling)', share: 1.0, isFull: true },
@@ -203,7 +203,7 @@
             },
             premium: {
                 label: 'Premium (Prestige)',
-                minRatePerSqFt: 2799,
+                minRatePerSqFt: 1330,
                 maxRatePerSqFt: 4400,
                 works: [
                     { id: 'full_prem', name: 'Full Home Interiors (Premium Plywood, Veneer/PU/Acrylic, Feature Walls & Lighting)', share: 1.0, isFull: true },
