@@ -151,6 +151,7 @@
                     <p class="text-[10px] uppercase tracking-[0.25em] text-[#8C6D3F] font-semibold">Estimated Quotation (Before GST)</p>
                     <p id="estimateRangeText" class="font-serif-editorial text-3xl sm:text-4xl text-[#2C221E]">Select items above</p>
                     <p id="estimateBreakdownText" class="text-xs text-[#5C4E46]"></p>
+                    <p id="estimateTimelineText" class="text-xs font-medium text-[#2C221E] pt-0.5"></p>
                     <p class="text-[11px] text-[#6B5D54] pt-1">
                         * This is an approx number for planning (before GST). If you want an exact quotation, send an exact quotation request below.
                     </p>
@@ -167,11 +168,21 @@
                     </div>
                     <div>
                         <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] font-medium mb-1.5">
-                            Extra Notes (Optional)
+                            Extra Notes / Gruhapravesam Date (Optional)
                         </label>
-                        <input type="text" id="exactNotesInput" placeholder="Any extra details or timeline"
+                        <input type="text" id="exactNotesInput" placeholder="Any extra details or target date"
                             class="w-full min-h-[44px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
                     </div>
+                </div>
+
+                <!-- Floor Plan Uploader -->
+                <div class="p-4 bg-[#F7F3EC] border border-dashed border-[#C9BCAA] space-y-2">
+                    <label class="block text-[10px] uppercase tracking-widest text-[#2C221E] font-semibold">
+                        Upload Floor Plan (Optional — 2D / PDF / Photo, max 4 MB)
+                    </label>
+                    <input type="file" id="floorPlanInput" accept="image/*,.pdf" onchange="handleFloorPlanSelect(event)"
+                        class="block w-full text-xs text-[#6B5D54] file:mr-3 file:py-2 file:px-4 file:border-0 file:text-[11px] file:uppercase file:tracking-wider file:bg-[#2C221E] file:text-[#F7F3EC] cursor-pointer" />
+                    <p id="floorPlanStatus" class="text-[11px] text-[#6B5D54]">Share your builder plan so we arrive at your site knowing room dimensions.</p>
                 </div>
 
                 <div>
@@ -349,10 +360,12 @@
         function calculateEstimate() {
             const rangeEl = document.getElementById('estimateRangeText');
             const breakdownEl = document.getElementById('estimateBreakdownText');
+            const timelineEl = document.getElementById('estimateTimelineText');
 
             if (!activeCategory || selectedWorkIds.size === 0) {
                 rangeEl.textContent = 'Select Full Home or specific rooms above';
                 breakdownEl.textContent = '';
+                if (timelineEl) timelineEl.textContent = '';
                 lastApproxMin = 0;
                 lastApproxMax = 0;
                 return;
@@ -360,6 +373,7 @@
 
             const config = CATEGORY_CONFIG[activeCategory];
             const sqFt = Math.max(200, Number(document.getElementById('sqFtInput').value) || 1000);
+            const homeType = document.getElementById('spaceTypeInput').value;
 
             let totalShare = 0;
             const chosenNames = [];
@@ -377,8 +391,45 @@
             const minLakh = (lastApproxMin / 100000).toFixed(1).replace(/\.0$/, '');
             const maxLakh = (lastApproxMax / 100000).toFixed(1).replace(/\.0$/, '');
 
+            let timelineText = '~6–8 weeks';
+            if (totalShare < 0.5) {
+                timelineText = '~3–5 weeks';
+            } else if (homeType.includes('Villa')) {
+                timelineText = '~10–14 weeks';
+            } else if (homeType.includes('3 BHK')) {
+                timelineText = '~8–10 weeks';
+            } else if (homeType.includes('Office')) {
+                timelineText = '~6–10 weeks';
+            }
+
             rangeEl.textContent = `₹${lastApproxMin.toLocaleString('en-IN')} – ₹${lastApproxMax.toLocaleString('en-IN')} (₹${minLakh}L – ₹${maxLakh}L)`;
             breakdownEl.textContent = `${config.label} • ${sqFt} sq.ft carpet area • Before GST`;
+            if (timelineEl) timelineEl.textContent = `Estimated Completion Window: ${timelineText} (for Gruhapravesam / move-in planning)`;
+        }
+
+        let uploadedFloorPlanName = '';
+        let uploadedFloorPlanData = '';
+
+        function handleFloorPlanSelect(event) {
+            const file = event.target.files?.[0];
+            const statusEl = document.getElementById('floorPlanStatus');
+            if (!file) {
+                uploadedFloorPlanName = '';
+                uploadedFloorPlanData = '';
+                return;
+            }
+            if (file.size > 4 * 1024 * 1024) {
+                alert('Please upload a floor plan smaller than 4 MB.');
+                event.target.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                uploadedFloorPlanName = file.name;
+                uploadedFloorPlanData = String(reader.result || '');
+                statusEl.textContent = `✓ Attached: ${file.name} (${Math.round(file.size / 1024)} KB)`;
+            };
+            reader.readAsDataURL(file);
         }
 
         async function sendExactQuotationRequest() {
@@ -414,7 +465,9 @@
                 sqFt: Number(document.getElementById('sqFtInput').value) || 1000,
                 approxMin: lastApproxMin,
                 approxMax: lastApproxMax,
-                notes: document.getElementById('exactNotesInput').value.trim()
+                notes: document.getElementById('exactNotesInput').value.trim(),
+                floorPlanName: uploadedFloorPlanName,
+                floorPlanData: uploadedFloorPlanData
             };
 
             try {

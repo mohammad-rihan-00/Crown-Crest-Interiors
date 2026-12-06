@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Track Your Project | Crown &amp; Crest Interiors — Anantapur</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
+        rel="stylesheet">
+    <style>
+        html, body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #F7F3EC;
+            color: #2C221E;
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-serif-editorial {
+            font-family: 'Cormorant Garamond', serif;
+        }
+        a, button {
+            touch-action: manipulation;
+        }
+        input {
+            -webkit-appearance: none;
+            appearance: none;
+            border-radius: 0;
+        }
+    </style>
+</head>
+
+<body class="antialiased min-h-screen bg-[#F7F3EC] text-[#2C221E]">
+
+    <header class="sticky top-0 z-40 bg-[#FFFCF7]/95 backdrop-blur-md border-b border-[#E2D9CB]">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+            <a href="/" class="flex flex-col shrink-0">
+                <span class="font-serif-editorial text-lg sm:text-2xl tracking-[0.15em] uppercase text-[#2C221E] font-medium leading-none">
+                    Crown &amp; Crest
+                </span>
+                <span class="text-[8px] sm:text-[10px] tracking-[0.25em] text-[#9A7B48] uppercase mt-1 leading-none">
+                    Live Project Tracker
+                </span>
+            </a>
+            <nav class="flex items-center gap-4 sm:gap-6">
+                <a href="/" class="text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B5D54] hover:text-[#2C221E] font-medium">Home</a>
+                <a href="/projects" class="text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B5D54] hover:text-[#2C221E] font-medium">Projects</a>
+                <a href="/#quote" class="px-3.5 py-2 bg-[#2C221E] text-[#F7F3EC] text-[10px] sm:text-xs uppercase tracking-widest font-medium">Get Quote</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-10">
+        <div class="bg-[#FFFCF7] border border-[#E2D9CB] p-6 sm:p-10 shadow-[0_20px_50px_-15px_rgba(44,34,30,0.08)] space-y-6">
+            <div>
+                <p class="text-[10px] sm:text-xs uppercase tracking-[0.28em] text-[#9A7B48] font-semibold mb-2">Client Portal • Anantapur</p>
+                <h1 class="font-serif-editorial text-3xl sm:text-5xl text-[#2C221E] font-normal">Track Your Home Progress</h1>
+                <p class="text-xs sm:text-sm text-[#6B5D54] mt-2">
+                    Enter your studio Reference ID (e.g., <strong>CC-123456</strong>) to view your live turnkey milestone and site photos.
+                </p>
+            </div>
+
+            <form id="trackForm" class="flex flex-col sm:flex-row gap-3">
+                <input type="text" id="projectCodeInput" required placeholder="Enter Project ID (e.g., CC-123456)"
+                    class="flex-1 min-h-[48px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-4 py-3 text-base sm:text-sm text-[#2C221E] uppercase tracking-wider outline-none" />
+                <button type="submit"
+                    class="min-h-[48px] px-7 py-3 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition">
+                    Check Status &rarr;
+                </button>
+            </form>
+
+            <p id="trackError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 p-3"></p>
+        </div>
+
+        <div id="trackResult" class="hidden space-y-8">
+            <div class="bg-[#FFFCF7] border border-[#E2D9CB] p-6 sm:p-8 space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2D9CB] pb-4">
+                    <div>
+                        <span id="resRefId" class="text-xs font-mono text-[#9A7B48] font-semibold"></span>
+                        <h2 id="resClientName" class="font-serif-editorial text-2xl sm:text-3xl text-[#2C221E] mt-0.5"></h2>
+                        <p id="resSpaceInfo" class="text-xs text-[#6B5D54] mt-0.5"></p>
+                    </div>
+                    <span id="resStatusBadge" class="self-start px-3 py-1.5 bg-[#EFE7DA] border border-[#D8CEBE] text-[11px] uppercase tracking-wider text-[#2C221E] font-medium"></span>
+                </div>
+
+                <!-- 5-Stage Milestone Stepper -->
+                <div id="milestoneSteps" class="grid grid-cols-1 sm:grid-cols-5 gap-3"></div>
+            </div>
+
+            <!-- Site Progress Photos -->
+            <div class="bg-[#FFFCF7] border border-[#E2D9CB] p-6 sm:p-8 space-y-5">
+                <div>
+                    <p class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold">On-Site Updates</p>
+                    <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Site Progress Photos</h3>
+                </div>
+                <div id="progressPhotosGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const STAGES = [
+            { num: 1, title: '01 Site Measurement' },
+            { num: 2, title: '02 3D Design' },
+            { num: 3, title: '03 Factory & Carpentry' },
+            { num: 4, title: '04 Ceiling & Finishing' },
+            { num: 5, title: '05 Handover' }
+        ];
+
+        async function lookupProject(code) {
+            const errEl = document.getElementById('trackError');
+            const resEl = document.getElementById('trackResult');
+            errEl.classList.add('hidden');
+            resEl.classList.add('hidden');
+
+            try {
+                const res = await fetch(`/api/track/${encodeURIComponent(code.trim().toUpperCase())}`);
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    errEl.textContent = data.error || 'Project ID not found.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+
+                const p = data.project;
+                document.getElementById('resRefId').textContent = p.id;
+                document.getElementById('resClientName').textContent = p.name;
+                document.getElementById('resSpaceInfo').textContent = `${p.spaceType} • ${p.location || 'Anantapur'}`;
+                document.getElementById('resStatusBadge').textContent = `Status: ${p.status}`;
+
+                const currentStage = Number(p.milestoneStage) || 1;
+                document.getElementById('milestoneSteps').innerHTML = STAGES.map(s => {
+                    const done = s.num < currentStage;
+                    const active = s.num === currentStage;
+                    return `
+                        <div class="p-4 border transition ${
+                            active
+                                ? 'bg-[#2C221E] text-[#F7F3EC] border-[#2C221E]'
+                                : done
+                                    ? 'bg-[#EFE7DA] text-[#2C221E] border-[#9A7B48]'
+                                    : 'bg-[#F7F3EC] text-[#9C8E82] border-[#E2D9CB]'
+                        }">
+                            <p class="text-[10px] uppercase tracking-wider font-semibold ${active ? 'text-[#D8B982]' : done ? 'text-[#9A7B48]' : 'text-[#9C8E82]'}">
+                                ${active ? '● Current Stage' : done ? '✓ Completed' : 'Pending'}
+                            </p>
+                            <p class="text-xs font-medium mt-1">${s.title}</p>
+                        </div>
+                    `;
+                }).join('');
+
+                const photosGrid = document.getElementById('progressPhotosGrid');
+                const photos = p.progressPhotos || [];
+                if (!photos.length) {
+                    photosGrid.innerHTML = `<div class="p-6 text-center bg-[#F7F3EC] border border-[#E2D9CB] text-xs text-[#6B5D54] sm:col-span-2">Site progress photos will appear here as execution begins.</div>`;
+                } else {
+                    photosGrid.innerHTML = photos.slice().reverse().map(ph => `
+                        <div class="border border-[#E2D9CB] bg-[#F7F3EC] overflow-hidden">
+                            <img src="${ph.imageData}" alt="${ph.caption || 'Site Progress'}" class="w-full h-52 object-cover" />
+                            <div class="p-3 text-xs flex justify-between gap-2">
+                                <span class="font-medium text-[#2C221E]">${ph.caption || 'Site Update'}</span>
+                                <span class="text-[#6B5D54]">${new Date(ph.uploadedAt).toLocaleDateString('en-IN')}</span>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                resEl.classList.remove('hidden');
+            } catch (e) {
+                errEl.textContent = 'Network error checking project status.';
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('trackForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const code = document.getElementById('projectCodeInput').value.trim();
+            if (code) lookupProject(code);
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const id = params.get('id');
+            if (id) {
+                document.getElementById('projectCodeInput').value = id;
+                lookupProject(id);
+            }
+        });
+    </script>
+</body>
+
+</html>

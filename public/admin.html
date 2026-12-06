@@ -145,6 +145,42 @@
             </div>
             <div id="siteVisitsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
+
+        <!-- Dynamic Portfolio Manager -->
+        <div id="portfolioSection" class="mt-12 pt-8 border-t border-neutral-800 space-y-6">
+            <div>
+                <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Showcase Manager</p>
+                <h2 class="text-xl md:text-2xl font-light mt-1">Add New Project / 3D Render to /projects</h2>
+            </div>
+
+            <form id="portfolioForm" class="bg-[#121215] border border-neutral-800 p-5 sm:p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <input type="text" id="portTitle" required placeholder="Project Title (e.g., Tapovanam 3BHK Kitchen)"
+                        class="bg-black border border-neutral-700 px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#C6A87C]" />
+                    <select id="portCategory"
+                        class="bg-black border border-neutral-700 px-3 py-2.5 text-base sm:text-sm text-[#C6A87C] outline-none">
+                        <option value="living">Living &amp; Pooja</option>
+                        <option value="kitchen">Kitchens</option>
+                        <option value="bedroom">Bedrooms</option>
+                    </select>
+                    <input type="text" id="portDimensions" placeholder="Size / Area (e.g., 14' x 12')"
+                        class="bg-black border border-neutral-700 px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#C6A87C]" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <input type="text" id="portSpecs" placeholder="Specs (e.g., 18mm BWP Marine Ply • Acrylic Finish)"
+                        class="bg-black border border-neutral-700 px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#C6A87C]" />
+                    <input type="file" id="portImageInput" accept="image/*"
+                        class="text-xs text-neutral-400 file:mr-3 file:py-2 file:px-4 file:border-0 file:bg-[#C6A87C] file:text-black file:text-xs file:uppercase file:font-semibold cursor-pointer" />
+                </div>
+                <textarea id="portDesc" rows="2" required placeholder="Short project description..."
+                    class="w-full bg-black border border-neutral-700 px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#C6A87C]"></textarea>
+                <button type="submit" class="px-6 py-2.5 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90">
+                    Publish to /projects
+                </button>
+            </form>
+
+            <div id="adminPortfolioContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+        </div>
     </div>
 
     <script>
@@ -263,20 +299,32 @@
                     `Hello ${lead.name}, this is Crown & Crest Interiors regarding your quotation request (${lead.id}) for your ${lead.spaceType} project in ${locationText}.`
                 );
 
+                const isOverdue = lead.status === 'New' && (Date.now() - new Date(lead.submittedAt).getTime()) > 24 * 60 * 60 * 1000;
+                const currentStage = Number(lead.milestoneStage) || 1;
+
                 return `
-          <div class="bg-[#121215] border border-neutral-800 p-6">
+          <div class="bg-[#121215] border ${isOverdue ? 'border-amber-500/70' : 'border-neutral-800'} p-6">
             <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-neutral-800 pb-4 mb-4 gap-3">
-              <div>
-                <span class="text-xs font-mono text-[#C6A87C] mr-3">${lead.id}</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-mono text-[#C6A87C] mr-1">${lead.id}</span>
                 <span class="text-xs text-neutral-400">Received: ${dateFormatted}</span>
+                ${isOverdue ? `<span class="px-2 py-0.5 bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] uppercase tracking-wider font-semibold">⚠️ Follow-Up Due (&gt;24h)</span>` : ''}
               </div>
-              <div class="flex items-center gap-3">
+              <div class="flex flex-wrap items-center gap-3">
                 <select onchange="updateStatus('${lead.id}', this.value)"
                   class="bg-black border border-neutral-700 text-xs px-3 py-1.5 text-[#C6A87C]">
                   <option value="New" ${lead.status === 'New' ? 'selected' : ''}>Status: New</option>
                   <option value="Contacted" ${lead.status === 'Contacted' ? 'selected' : ''}>Status: Contacted</option>
                   <option value="Quoted" ${lead.status === 'Quoted' ? 'selected' : ''}>Status: Quoted</option>
                   <option value="Closed" ${lead.status === 'Closed' ? 'selected' : ''}>Status: Closed</option>
+                </select>
+                <select onchange="updateMilestone('${lead.id}', this.value)"
+                  class="bg-black border border-neutral-700 text-xs px-3 py-1.5 text-emerald-300">
+                  <option value="1" ${currentStage === 1 ? 'selected' : ''}>Stage 01: Measurement</option>
+                  <option value="2" ${currentStage === 2 ? 'selected' : ''}>Stage 02: 3D Design</option>
+                  <option value="3" ${currentStage === 3 ? 'selected' : ''}>Stage 03: Carpentry</option>
+                  <option value="4" ${currentStage === 4 ? 'selected' : ''}>Stage 04: Finishing</option>
+                  <option value="5" ${currentStage === 5 ? 'selected' : ''}>Stage 05: Handover</option>
                 </select>
                 <button onclick="deleteLead('${lead.id}')" class="text-xs text-red-400 hover:underline px-2">Delete</button>
               </div>
@@ -320,6 +368,20 @@
                  class="px-4 py-2 bg-[#C6A87C] text-black text-xs uppercase tracking-wider font-semibold hover:opacity-90">
                 Print / PDF Quote
               </button>
+              <a href="/track?id=${lead.id}" target="_blank" rel="noopener noreferrer"
+                 class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs uppercase tracking-wider hover:border-[#C6A87C]">
+                Client Tracker
+              </a>
+              <label class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs uppercase tracking-wider hover:border-[#C6A87C] cursor-pointer">
+                + Progress Photo
+                <input type="file" accept="image/*" class="hidden" onchange="uploadProgressPhoto('${lead.id}', event)" />
+              </label>
+              ${lead.floorPlanData ? `
+                <a href="${lead.floorPlanData}" download="${lead.floorPlanName || lead.id + '-floorplan'}"
+                   class="px-4 py-2 bg-amber-900/30 border border-amber-500/40 text-amber-200 text-xs uppercase tracking-wider hover:bg-amber-900/50">
+                  Floor Plan (${lead.floorPlanName || 'File'})
+                </a>
+              ` : ''}
               <a href="tel:${lead.phone}"
                  class="px-4 py-2 bg-neutral-800 text-neutral-200 text-xs uppercase tracking-wider hover:bg-neutral-700">
                 Call ${lead.phone}
@@ -662,6 +724,126 @@
                 fetchLeads();
             }
         });
+
+        async function updateMilestone(id, stage) {
+            await fetch(`/api/admin/inquiries/${id}/milestone`, {
+                method: 'PATCH',
+                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ milestoneStage: Number(stage) })
+            });
+            fetchLeads();
+        }
+
+        function compressImageFile(file, maxWidth = 1400, quality = 0.78) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.min(1, maxWidth / img.width);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/webp', quality));
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function uploadProgressPhoto(id, event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const caption = prompt('Enter caption for this site progress photo:', 'Site Execution Update') || 'Site Execution Update';
+            const dataUrl = await compressImageFile(file);
+            const res = await fetch(`/api/admin/inquiries/${id}/milestone`, {
+                method: 'PATCH',
+                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ progressPhotoData: dataUrl, progressCaption: caption })
+            });
+            if (res.ok) {
+                alert('Progress photo uploaded to client tracker!');
+                fetchLeads();
+            }
+        }
+
+        let adminPortfolio = [];
+
+        async function fetchAdminPortfolio() {
+            const res = await fetch('/api/portfolio');
+            if (res.ok) {
+                const data = await res.json();
+                adminPortfolio = data.items || [];
+                renderAdminPortfolio();
+            }
+        }
+
+        function renderAdminPortfolio() {
+            const container = document.getElementById('adminPortfolioContainer');
+            if (!adminPortfolio.length) {
+                container.innerHTML = `<div class="p-6 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-xs md:col-span-3">No custom portfolio items added yet.</div>`;
+                return;
+            }
+            container.innerHTML = adminPortfolio.map(item => `
+                <div class="bg-[#121215] border border-neutral-800 overflow-hidden flex flex-col justify-between">
+                    ${item.imageData ? `<img src="${item.imageData}" alt="${item.title}" class="w-full h-36 object-cover border-b border-neutral-800" />` : ''}
+                    <div class="p-4 space-y-2">
+                        <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#C6A87C]">
+                            <span>${item.category}</span>
+                            <button type="button" onclick="deletePortfolioItem('${item.id}')" class="text-red-400 hover:underline">Delete</button>
+                        </div>
+                        <p class="text-sm font-medium text-white">${item.title}</p>
+                        <p class="text-xs text-neutral-400">${item.description}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function deletePortfolioItem(id) {
+            if (!confirm('Remove this project from /projects?')) return;
+            await fetch(`/api/admin/portfolio/${id}`, {
+                method: 'DELETE',
+                headers: adminAuthHeaders()
+            });
+            fetchAdminPortfolio();
+        }
+
+        document.getElementById('portfolioForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const file = document.getElementById('portImageInput').files?.[0];
+            const imageData = file ? await compressImageFile(file) : '';
+            const res = await fetch('/api/admin/portfolio', {
+                method: 'POST',
+                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    title: document.getElementById('portTitle').value.trim(),
+                    category: document.getElementById('portCategory').value,
+                    dimensions: document.getElementById('portDimensions').value.trim(),
+                    specs: document.getElementById('portSpecs').value.trim(),
+                    description: document.getElementById('portDesc').value.trim(),
+                    imageData
+                })
+            });
+            if (res.ok) {
+                e.target.reset();
+                fetchAdminPortfolio();
+            }
+        });
+
+        const _portUnlockAdmin = unlockAdmin;
+        unlockAdmin = async function () {
+            await _portUnlockAdmin();
+            if (adminToken) await fetchAdminPortfolio();
+        };
+
+        const _portFetchLeads = fetchLeads;
+        fetchLeads = async function () {
+            await _portFetchLeads();
+            if (adminToken) await fetchAdminPortfolio();
+        };
     </script>
 </body>
 

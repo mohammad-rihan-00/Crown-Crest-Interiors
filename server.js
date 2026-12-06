@@ -37,8 +37,8 @@ app.use((req, res, next) => {
     console.log(`[REQUEST] ${req.method} ${req.url}`);
     next();
 });
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res, filePath) => {
         if (/\.(jpg|jpeg|png|webp|svg|ico|woff2?)$/i.test(filePath)) {
@@ -64,10 +64,33 @@ const inquirySchema = new mongoose.Schema({
     location: { type: String, default: 'Anantapur' },
     spaceType: { type: String, required: true },
     budget: { type: String, required: true },
-    notes: { type: String, default: '' }
+    notes: { type: String, default: '' },
+    floorPlanName: { type: String, default: '' },
+    floorPlanData: { type: String, default: '' },
+    milestoneStage: { type: Number, default: 1 },
+    progressPhotos: [
+        {
+            imageData: String,
+            caption: String,
+            uploadedAt: { type: Date, default: Date.now }
+        }
+    ]
 });
 
 const Inquiry = mongoose.model('Inquiry', inquirySchema);
+
+const portfolioSchema = new mongoose.Schema({
+    id: { type: String, required: true, unique: true },
+    title: { type: String, required: true, trim: true },
+    category: { type: String, required: true, trim: true },
+    dimensions: { type: String, default: '' },
+    description: { type: String, required: true, trim: true },
+    specs: { type: String, default: '' },
+    imageData: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now }
+});
+
+const PortfolioItem = mongoose.model('PortfolioItem', portfolioSchema);
 
 const userSchema = new mongoose.Schema({
     name: { type: String, required: true, trim: true },
@@ -409,6 +432,101 @@ app.patch('/api/admin/inquiries/:id', requireAdminAuth, async (req, res) => {
     }
 });
 
+// 3B. ADMIN API: Update project milestone stage & optional progress photo
+app.patch('/api/admin/inquiries/:id/milestone', requireAdminAuth, async (req, res) => {
+    try {
+        const { milestoneStage, progressPhotoData, progressCaption } = req.body;
+        const updateOps = {};
+        if (milestoneStage !== undefined) {
+            updateOps.$set = { milestoneStage: Math.min(5, Math.max(1, Number(milestoneStage) || 1)) };
+        }
+        if (progressPhotoData) {
+            updateOps.$push = {
+                progressPhotos: {
+                    imageData: String(progressPhotoData),
+                    caption: String(progressCaption || 'Site Progress Update').trim(),
+                    uploadedAt: new Date()
+                }
+            };
+        }
+        const updated = await Inquiry.findOneAndUpdate({ id: req.params.id }, updateOps, { new: true });
+        if (!updated) return res.status(404).json({ success: false, error: 'Project not found.' });
+        res.json({ success: true, lead: updated });
+    } catch (err) {
+        console.error('[MILESTONE UPDATE ERROR]:', err);
+        res.status(500).json({ success: false, error: 'Could not update milestone.' });
+    }
+});
+
+// Public Client Project Milestone Tracker
+app.get('/api/track/:id', async (req, res) => {
+    try {
+        const code = String(req.params.id || '').trim().toUpperCase();
+        const project = await Inquiry.findOne({ id: code });
+        if (!project) {
+            return res.status(404).json({ success: false, error: 'Project reference ID not found.' });
+        }
+        res.json({
+            success: true,
+            project: {
+                id: project.id,
+                name: project.name,
+                location: project.location,
+                spaceType: project.spaceType,
+                status: project.status,
+                milestoneStage: project.milestoneStage || 1,
+                submittedAt: project.submittedAt,
+                progressPhotos: project.progressPhotos || []
+            }
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: 'Unable to fetch project status.' });
+    }
+});
+
+// Public Portfolio List
+app.get('/api/portfolio', async (req, res) => {
+    try {
+        const items = await PortfolioItem.find().sort({ createdAt: -1 });
+        res.json({ success: true, items });
+    } catch (err) {
+        res.status(500).json({ success: false, error: 'Database error' });
+    }
+});
+
+// Admin: Add Portfolio Project / 3D Render
+app.post('/api/admin/portfolio', requireAdminAuth, async (req, res) => {
+    try {
+        const { title, category, dimensions, description, specs, imageData } = req.body;
+        if (!title || !category || !description) {
+            return res.status(400).json({ success: false, error: 'Title, category, and description are required.' });
+        }
+        const item = await PortfolioItem.create({
+            id: `PR-${Math.floor(100000 + Math.random() * 900000)}`,
+            title: String(title).trim(),
+            category: String(category).trim(),
+            dimensions: String(dimensions || '').trim(),
+            description: String(description).trim(),
+            specs: String(specs || '').trim(),
+            imageData: String(imageData || '')
+        });
+        res.status(201).json({ success: true, item });
+    } catch (err) {
+        console.error('[PORTFOLIO ADD ERROR]:', err);
+        res.status(500).json({ success: false, error: 'Could not save portfolio item.' });
+    }
+});
+
+// Admin: Delete Portfolio Item
+app.delete('/api/admin/portfolio/:id', requireAdminAuth, async (req, res) => {
+    try {
+        await PortfolioItem.findOneAndDelete({ id: req.params.id });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: 'Delete failed' });
+    }
+});
+
 // 4. ADMIN API: Delete lead
 app.delete('/api/admin/inquiries/:id', requireAdminAuth, async (req, res) => {
     try {
@@ -529,7 +647,9 @@ app.post('/api/quotations/exact-request', async (req, res) => {
             sqFt,
             approxMin,
             approxMax,
-            notes
+            notes,
+            floorPlanName,
+            floorPlanData
         } = req.body;
 
         if (!clientName || !phone || !categoryLabel) {
@@ -553,7 +673,9 @@ app.post('/api/quotations/exact-request', async (req, res) => {
             budget: budgetRangeText,
             notes: [`Work: ${workSummary}`, clientEmail ? `Email: ${clientEmail}` : '', notes ? `Notes: ${notes}` : '']
                 .filter(Boolean)
-                .join(' | ')
+                .join(' | '),
+            floorPlanName: floorPlanName ? String(floorPlanName).trim() : '',
+            floorPlanData: floorPlanData ? String(floorPlanData) : ''
         });
 
         await newQuery.save();
@@ -662,6 +784,10 @@ app.get('/api/admin/site-visits', requireAdminAuth, async (req, res) => {
 
 app.get('/projects', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'projects.html'));
+});
+
+app.get('/track', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'track.html'));
 });
 
 app.get('/estimate', (req, res) => {

@@ -72,25 +72,38 @@
 
     <!-- Interactive Before & After Transformation Slider -->
     <section class="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
                 <p class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold mb-1">Bare Shell to Turnkey Handover</p>
                 <h2 class="font-serif-editorial text-3xl sm:text-4xl text-[#2C221E]">Before &amp; After Transformation</h2>
             </div>
-            <span class="text-xs text-[#6B5D54]">Drag the slider below to compare</span>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnDayLight" onclick="setLightingMode('day')"
+                    class="px-3.5 py-2 bg-[#2C221E] text-[#F7F3EC] text-[10px] uppercase tracking-wider font-medium transition">
+                    ☀️ Daylight
+                </button>
+                <button type="button" id="btnEveningLight" onclick="setLightingMode('evening')"
+                    class="px-3.5 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[10px] uppercase tracking-wider font-medium hover:border-[#2C221E] transition">
+                    🌙 3000K Warm Evening
+                </button>
+            </div>
         </div>
 
         <div id="compareContainer" class="relative w-full h-[280px] sm:h-[460px] overflow-hidden border border-[#D8CEBE] bg-[#EFE7DA] select-none">
             <!-- After Layer (Finished Interior) -->
-            <img src="/hero-bg.jpg" alt="Finished Turnkey Interior"
-                class="absolute inset-0 w-full h-full object-cover" />
-            <span class="absolute top-4 right-4 bg-[#2C221E]/90 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-3 py-1.5">
-                After • Turnkey Handover
+            <img id="afterRoomImg" src="/hero-bg.webp" alt="Finished Turnkey Interior"
+                class="absolute inset-0 w-full h-full object-cover transition-all duration-500" />
+            <div id="eveningGlowOverlay"
+                class="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500"
+                style="background: radial-gradient(circle at 55% 22%, rgba(255, 186, 92, 0.34), transparent 55%), linear-gradient(to top, rgba(28, 18, 12, 0.38), rgba(255, 178, 84, 0.14));">
+            </div>
+            <span id="afterBadge" class="absolute top-4 right-4 bg-[#2C221E]/90 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-3 py-1.5">
+                After • Daylight
             </span>
 
             <!-- Before Layer (Empty Bare-Shell Room) -->
             <div id="beforeLayer" class="absolute inset-y-0 left-0 overflow-hidden border-r-2 border-[#FFFCF7] shadow-lg" style="width: 50%;">
-                <img id="beforeImg" src="/before-room.jpg" alt="Empty Bare Shell Room Before Interiors"
+                <img id="beforeImg" src="/before-room.webp" alt="Empty Bare Shell Room Before Interiors"
                     class="h-full max-w-none object-cover" />
                 <span class="absolute top-4 left-4 bg-[#FFFCF7]/95 text-[#2C221E] text-[10px] uppercase tracking-widest px-3 py-1.5 font-medium">
                     Before • Empty Room
@@ -230,8 +243,59 @@
                 beforeImg.style.width = container.clientWidth + 'px';
             }
         }
-        window.addEventListener('DOMContentLoaded', syncBeforeImageWidth);
+        window.addEventListener('DOMContentLoaded', () => {
+            syncBeforeImageWidth();
+            loadPortfolioItems();
+        });
         window.addEventListener('resize', syncBeforeImageWidth);
+
+        function setLightingMode(mode) {
+            const img = document.getElementById('afterRoomImg');
+            const glow = document.getElementById('eveningGlowOverlay');
+            const badge = document.getElementById('afterBadge');
+            const btnDay = document.getElementById('btnDayLight');
+            const btnEve = document.getElementById('btnEveningLight');
+
+            if (mode === 'evening') {
+                img.style.filter = 'brightness(0.76) contrast(1.12) sepia(0.24) saturate(1.22)';
+                glow.style.opacity = '1';
+                badge.textContent = 'After • 3000K Warm Evening';
+                btnEve.className = 'px-3.5 py-2 bg-[#2C221E] text-[#F7F3EC] text-[10px] uppercase tracking-wider font-medium transition';
+                btnDay.className = 'px-3.5 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[10px] uppercase tracking-wider font-medium hover:border-[#2C221E] transition';
+            } else {
+                img.style.filter = '';
+                glow.style.opacity = '0';
+                badge.textContent = 'After • Daylight';
+                btnDay.className = 'px-3.5 py-2 bg-[#2C221E] text-[#F7F3EC] text-[10px] uppercase tracking-wider font-medium transition';
+                btnEve.className = 'px-3.5 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[10px] uppercase tracking-wider font-medium hover:border-[#2C221E] transition';
+            }
+        }
+
+        async function loadPortfolioItems() {
+            try {
+                const res = await fetch('/api/portfolio');
+                if (!res.ok) return;
+                const data = await res.json();
+                const items = data.items || [];
+                if (!items.length) return;
+
+                const grid = document.getElementById('conceptsGrid');
+                const dynamicHtml = items.map(item => `
+                    <div data-tag="${item.category}" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
+                        ${item.imageData ? `<img src="${item.imageData}" alt="${item.title}" class="w-full h-48 object-cover border-b border-[#E2D9CB]" />` : ''}
+                        <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
+                            <div class="space-y-2">
+                                <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">${item.category}${item.dimensions ? ' • ' + item.dimensions : ''}</span>
+                                <h3 class="font-serif-editorial text-2xl text-[#2C221E]">${item.title}</h3>
+                                <p class="text-xs text-[#6B5D54] leading-relaxed">${item.description}</p>
+                            </div>
+                            ${item.specs ? `<p class="text-[11px] text-[#8C6D3F] pt-2 border-t border-[#E2D9CB]">${item.specs}</p>` : ''}
+                        </div>
+                    </div>
+                `).join('');
+                grid.insertAdjacentHTML('afterbegin', dynamicHtml);
+            } catch (e) {}
+        }
 
         function filterConcepts(tag, btn) {
             document.querySelectorAll('.concept-filter').forEach(b => {
