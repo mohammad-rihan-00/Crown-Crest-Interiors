@@ -603,6 +603,67 @@ app.get('/api/admin/google-clients', requireAdminAuth, async (req, res) => {
     }
 });
 
+// Site Visit Appointment Schema
+const siteVisitSchema = new mongoose.Schema({
+    id: { type: String, required: true, unique: true },
+    clientName: { type: String, required: true },
+    phone: { type: String, required: true },
+    location: { type: String, default: 'Anantapur' },
+    preferredDate: { type: String, required: true },
+    preferredSlot: { type: String, required: true },
+    status: { type: String, default: 'Scheduled' },
+    createdAt: { type: Date, default: Date.now }
+});
+
+const SiteVisit = mongoose.model('SiteVisit', siteVisitSchema);
+
+// Book Free Site Visit
+app.post('/api/site-visits', async (req, res) => {
+    try {
+        const { clientName, phone, location, preferredDate, preferredSlot } = req.body;
+        if (!clientName || !phone || !preferredDate || !preferredSlot) {
+            return res.status(400).json({ success: false, error: 'Name, phone, date, and time slot are required.' });
+        }
+
+        const visit = await SiteVisit.create({
+            id: `SV-${Math.floor(100000 + Math.random() * 900000)}`,
+            clientName: String(clientName).trim(),
+            phone: String(phone).trim(),
+            location: location ? String(location).trim() : 'Anantapur',
+            preferredDate: String(preferredDate).trim(),
+            preferredSlot: String(preferredSlot).trim()
+        });
+
+        if (ADMIN_EMAIL && GMAIL_APP_PASSWORD) {
+            transporter.sendMail({
+                from: ADMIN_EMAIL,
+                to: ADMIN_EMAIL,
+                subject: `📍 Site Visit Booked: ${visit.clientName} (${visit.preferredDate})`,
+                text: `Site Visit ID: ${visit.id}\nClient: ${visit.clientName}\nPhone: ${visit.phone}\nLocation: ${visit.location}\nDate: ${visit.preferredDate}\nSlot: ${visit.preferredSlot}`
+            }, () => {});
+        }
+
+        res.status(201).json({ success: true, visitId: visit.id });
+    } catch (err) {
+        console.error('[SITE VISIT ERROR]:', err);
+        res.status(500).json({ success: false, error: 'Could not book site visit.' });
+    }
+});
+
+// Admin: Fetch Site Visits (Protected by Admin JWT)
+app.get('/api/admin/site-visits', requireAdminAuth, async (req, res) => {
+    try {
+        const visits = await SiteVisit.find().sort({ createdAt: -1 });
+        res.json({ success: true, visits });
+    } catch (err) {
+        res.status(500).json({ success: false, error: 'Database error' });
+    }
+});
+
+app.get('/projects', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'projects.html'));
+});
+
 app.get('/estimate', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'estimate.html'));
 });

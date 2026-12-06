@@ -133,6 +133,18 @@
                 <div id="loginLogsContainer" class="bg-[#121215] border border-neutral-800 divide-y divide-neutral-800"></div>
             </div>
         </div>
+
+        <!-- Booked Site Visits -->
+        <div id="siteVisitsSection" class="mt-12 pt-8 border-t border-neutral-800">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">On-Site Appointments</p>
+                    <h2 class="text-xl md:text-2xl font-light mt-1">Scheduled Site Visits</h2>
+                </div>
+                <span id="statSiteVisits" class="text-xs uppercase tracking-widest text-neutral-400">0 Visits</span>
+            </div>
+            <div id="siteVisitsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
     </div>
 
     <script>
@@ -304,6 +316,10 @@
                  class="px-4 py-2 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-xs uppercase tracking-wider hover:bg-emerald-700/50">
                 WhatsApp Client Now
               </a>
+              <button type="button" onclick="printClientQuotationPDFById('${lead.id}')"
+                 class="px-4 py-2 bg-[#C6A87C] text-black text-xs uppercase tracking-wider font-semibold hover:opacity-90">
+                Print / PDF Quote
+              </button>
               <a href="tel:${lead.phone}"
                  class="px-4 py-2 bg-neutral-800 text-neutral-200 text-xs uppercase tracking-wider hover:bg-neutral-700">
                 Call ${lead.phone}
@@ -492,6 +508,7 @@
             await _origUnlockAdmin();
             if (adminToken) {
                 await fetchGoogleClientData();
+                await fetchSiteVisits();
             }
         };
 
@@ -500,8 +517,143 @@
             await _origFetchLeads();
             if (adminToken) {
                 await fetchGoogleClientData();
+                await fetchSiteVisits();
             }
         };
+
+        let allSiteVisits = [];
+
+        async function fetchSiteVisits() {
+            if (!adminToken) return;
+            const res = await fetch('/api/admin/site-visits', {
+                headers: adminAuthHeaders()
+            });
+            if (res.ok) {
+                const data = await res.json();
+                allSiteVisits = data.visits || [];
+                renderSiteVisits();
+            }
+        }
+
+        function renderSiteVisits() {
+            const container = document.getElementById('siteVisitsContainer');
+            document.getElementById('statSiteVisits').textContent = `${allSiteVisits.length} Visits`;
+
+            if (!allSiteVisits.length) {
+                container.innerHTML = `<div class="p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2">No site visits booked yet.</div>`;
+                return;
+            }
+
+            container.innerHTML = allSiteVisits.map(v => {
+                const cleanPhone = formatWhatsAppPhone(v.phone);
+                const waMsg = encodeURIComponent(
+                    `Hello ${v.clientName}, this is Crown & Crest Interiors confirming your site visit (${v.id}) on ${v.preferredDate} (${v.preferredSlot}) at ${v.location || 'Anantapur'}.`
+                );
+                return `
+                    <div class="bg-[#121215] border border-neutral-800 p-5 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-mono text-[#C6A87C]">${v.id}</span>
+                            <span class="text-[11px] text-emerald-400 uppercase tracking-wider">${v.status || 'Scheduled'}</span>
+                        </div>
+                        <div>
+                            <p class="text-base font-medium text-white">${v.clientName}</p>
+                            <p class="text-xs text-neutral-300 mt-0.5">${v.location || 'Anantapur'} • ${v.phone}</p>
+                            <p class="text-xs text-[#C6A87C] mt-1">${v.preferredDate} • ${v.preferredSlot}</p>
+                        </div>
+                        <div class="flex gap-2 pt-2 border-t border-neutral-800">
+                            <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer"
+                               class="px-3.5 py-1.5 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-[11px] uppercase tracking-wider hover:bg-emerald-700/50">
+                                Confirm on WhatsApp
+                            </a>
+                            <a href="tel:${v.phone}" class="px-3.5 py-1.5 bg-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider hover:bg-neutral-700">
+                                Call
+                            </a>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function printClientQuotationPDFById(id) {
+            const lead = allLeads.find(l => l.id === id);
+            if (lead) printClientQuotationPDF(lead);
+        }
+
+        function printClientQuotationPDF(lead) {
+            const win = window.open('', '_blank', 'width=850,height=950');
+            if (!win) {
+                alert('Please allow pop-ups to print or save the PDF quotation.');
+                return;
+            }
+            const today = new Date().toLocaleDateString('en-IN', { dateStyle: 'long' });
+            win.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Quotation ${lead.id} — Crown & Crest Interiors</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; color: #171717; padding: 40px; max-width: 760px; margin: auto; line-height: 1.6; }
+                        .header { display: flex; justify-content: space-between; border-bottom: 2px solid #171717; padding-bottom: 18px; margin-bottom: 28px; }
+                        .brand { font-size: 22px; letter-spacing: 3px; font-weight: bold; }
+                        .sub { font-size: 10px; letter-spacing: 3px; color: #666; }
+                        table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+                        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; font-size: 13px; }
+                        th { background: #f5f5f5; text-transform: uppercase; font-size: 11px; letter-spacing: 1px; }
+                        .milestones { background: #faf9f6; border: 1px solid #e5e0d5; padding: 16px; font-size: 12px; }
+                        @media print { .no-print { display: none; } }
+                    </style>
+                </head>
+                <body>
+                    <div class="no-print" style="margin-bottom:20px; text-align:right;">
+                        <button onclick="window.print()" style="padding:10px 18px; background:#171717; color:#fff; border:none; cursor:pointer;">Save as PDF / Print</button>
+                    </div>
+                    <div class="header">
+                        <div>
+                            <div class="brand">CROWN &amp; CREST</div>
+                            <div class="sub">INTERIORS &amp; ARCHITECTURE • ANANTAPUR</div>
+                        </div>
+                        <div style="text-align:right; font-size:12px;">
+                            <strong>Quotation Ref:</strong> ${lead.id}<br>
+                            <strong>Date:</strong> ${today}
+                        </div>
+                    </div>
+                    <p style="font-size:13px;">
+                        <strong>Prepared For:</strong> ${lead.name} (${lead.phone})<br>
+                        <strong>Site Location:</strong> ${lead.location || 'Anantapur, Andhra Pradesh'}
+                    </p>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Project Scope &amp; Package</th>
+                                <th>Indicative Investment (Before GST)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>
+                                    <strong>${lead.spaceType}</strong><br>
+                                    <span style="color:#555;">${lead.notes || 'Turnkey Interior Execution'}</span>
+                                </td>
+                                <td><strong>${lead.budget}</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="milestones">
+                        <strong>Payment Milestones:</strong><br>
+                        • 30% Advance upon site measurement &amp; scope confirmation<br>
+                        • 30% Upon 2D/3D design lock &amp; material sign-off<br>
+                        • 30% Upon on-site carcass &amp; modular installation<br>
+                        • 10% Upon final quality inspection &amp; key handover
+                    </div>
+                    <p style="font-size:11px; color:#666; margin-top:24px;">
+                        Note: Final itemised pricing is confirmed after on-site laser measurement. GST applicable as per government norms.<br>
+                        Contact: +91 79811 03495 | Crownandcrestinteriors@gmail.com | crownandcrestinteriors.in
+                    </p>
+                </body>
+                </html>
+            `);
+            win.document.close();
+        }
 
         window.addEventListener('DOMContentLoaded', () => {
             if (adminToken) {
