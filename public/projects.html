@@ -137,107 +137,13 @@
         <div id="bundlesContainer" class="space-y-8"></div>
     </section>
 
-    <!-- Filterable 3D Home Interior Templates -->
-    <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 border-t border-[#E2D9CB] space-y-8">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-                <p class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold mb-1">3D Interior Templates</p>
-                <h2 class="font-serif-editorial text-3xl sm:text-4xl text-[#2C221E]">Room Design Studies</h2>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="filterConcepts('all', this)" class="concept-filter px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-wider">All</button>
-                <button type="button" onclick="filterConcepts('living', this)" class="concept-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Living &amp; Pooja</button>
-                <button type="button" onclick="filterConcepts('kitchen', this)" class="concept-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Kitchens</button>
-                <button type="button" onclick="filterConcepts('bedroom', this)" class="concept-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Bedrooms</button>
-                <button type="button" onclick="filterConcepts('dining', this)" class="concept-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Dining &amp; Foyer</button>
-            </div>
+    <!-- Dynamic Admin-Published Projects (Shown only when items exist) -->
+    <section id="customPortfolioSection" class="hidden max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 border-t border-[#E2D9CB] space-y-6">
+        <div>
+            <p class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold mb-1">Latest Work</p>
+            <h2 class="font-serif-editorial text-3xl sm:text-4xl text-[#2C221E]">Recent Anantapur Projects &amp; Renders</h2>
         </div>
-
-        <div id="conceptsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div data-tag="living" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
-                <div class="relative overflow-hidden cursor-pointer group" onclick="openRenderLightbox('/template-living.webp', 'Floating TV Wall &amp; Acoustic Pooja')">
-                    <img src="/template-living.webp" alt="3D Render — Quiet-Luxury Living Room and Pooja Mandir"
-                        class="w-full h-60 sm:h-72 object-cover group-hover:scale-[1.03] transition duration-500" />
-                    <span class="absolute bottom-3 right-3 bg-[#2C221E]/85 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-2.5 py-1">3D Render • Tap to Zoom</span>
-                </div>
-                <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                    <div class="space-y-2">
-                        <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Living &amp; Sacred Space • 3D Template 01</span>
-                        <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Floating TV Wall &amp; Acoustic Pooja</h3>
-                        <p class="text-xs text-[#6B5D54] leading-relaxed">
-                            Concealed wire management, warm 3000K cove ceiling, travertine back cladding, and backlit CNC-cut pooja doors.
-                        </p>
-                    </div>
-                    <div class="pt-3 border-t border-[#E2D9CB] flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] text-[#8C6D3F]">Lighting: 3000K LED • Finish: Walnut &amp; Travertine</span>
-                        <a href="/#quote" class="text-[11px] uppercase tracking-wider font-semibold text-[#2C221E] hover:text-[#9A7B48]">Get Quote &rarr;</a>
-                    </div>
-                </div>
-            </div>
-
-            <div data-tag="kitchen" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
-                <div class="relative overflow-hidden cursor-pointer group" onclick="openRenderLightbox('/template-kitchen.webp', 'Modular Kitchen with Tall Pantry')">
-                    <img src="/template-kitchen.webp" alt="3D Render — Luxury Modular Kitchen with Tall Pantry"
-                        class="w-full h-60 sm:h-72 object-cover group-hover:scale-[1.03] transition duration-500" />
-                    <span class="absolute bottom-3 right-3 bg-[#2C221E]/85 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-2.5 py-1">3D Render • Tap to Zoom</span>
-                </div>
-                <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                    <div class="space-y-2">
-                        <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Culinary Zone • 3D Template 02</span>
-                        <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Modular Kitchen with Tall Pantry</h3>
-                        <p class="text-xs text-[#6B5D54] leading-relaxed">
-                            Boiling-water-proof marine carcass, champagne-ivory acrylic upper shutters, walnut base units, tandem drawers, and under-cabinet LED strips.
-                        </p>
-                    </div>
-                    <div class="pt-3 border-t border-[#E2D9CB] flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] text-[#8C6D3F]">Core: 18mm BWP Ply • Hardware: Soft-Close Tandem</span>
-                        <a href="/#quote" class="text-[11px] uppercase tracking-wider font-semibold text-[#2C221E] hover:text-[#9A7B48]">Get Quote &rarr;</a>
-                    </div>
-                </div>
-            </div>
-
-            <div data-tag="bedroom" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
-                <div class="relative overflow-hidden cursor-pointer group" onclick="openRenderLightbox('/template-bedroom.webp', 'Modern Luxury Master Bedroom')">
-                    <img src="/template-bedroom.webp" alt="3D Render — Minimalist Indian Master Bedroom"
-                        class="w-full h-60 sm:h-72 object-cover group-hover:scale-[1.03] transition duration-500" />
-                    <span class="absolute bottom-3 right-3 bg-[#2C221E]/85 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-2.5 py-1">3D Render • Tap to Zoom</span>
-                </div>
-                <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                    <div class="space-y-2">
-                        <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Bedroom Suite • 3D Template 03</span>
-                        <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Modern Luxury Master Bedroom</h3>
-                        <p class="text-xs text-[#6B5D54] leading-relaxed">
-                            Floor-to-ceiling fluted walnut headboard wall, warm cove lighting, travertine nightstands, and full-height matte-sand sliding wardrobes.
-                        </p>
-                    </div>
-                    <div class="pt-3 border-t border-[#E2D9CB] flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] text-[#8C6D3F]">Core: 18mm BWP Ply • Finish: Suede &amp; Fluted Panel</span>
-                        <a href="/#quote" class="text-[11px] uppercase tracking-wider font-semibold text-[#2C221E] hover:text-[#9A7B48]">Get Quote &rarr;</a>
-                    </div>
-                </div>
-            </div>
-
-            <div data-tag="dining" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
-                <div class="relative overflow-hidden cursor-pointer group" onclick="openRenderLightbox('/template-dining.webp', 'Travertine Dining &amp; Fluted Foyer')">
-                    <img src="/template-dining.webp" alt="3D Render — Open-Concept Dining and Foyer Partition"
-                        class="w-full h-60 sm:h-72 object-cover group-hover:scale-[1.03] transition duration-500" />
-                    <span class="absolute bottom-3 right-3 bg-[#2C221E]/85 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-2.5 py-1">3D Render • Tap to Zoom</span>
-                </div>
-                <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                    <div class="space-y-2">
-                        <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">Dining &amp; Entryway • 3D Template 04</span>
-                        <h3 class="font-serif-editorial text-2xl text-[#2C221E]">Travertine Dining &amp; Fluted Foyer</h3>
-                        <p class="text-xs text-[#6B5D54] leading-relaxed">
-                            Architectural fluted walnut privacy partition with concealed LED backlight, sculptural pendant lighting, and custom crockery credenza console.
-                        </p>
-                    </div>
-                    <div class="pt-3 border-t border-[#E2D9CB] flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] text-[#8C6D3F]">Joinery: Walnut Veneer • Top: Honed Travertine</span>
-                        <a href="/#quote" class="text-[11px] uppercase tracking-wider font-semibold text-[#2C221E] hover:text-[#9A7B48]">Get Quote &rarr;</a>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <div id="conceptsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
     </section>
 
     <!-- Side-by-Side Package & Material Comparison -->
@@ -489,10 +395,11 @@
                 const items = data.items || [];
                 if (!items.length) return;
 
+                document.getElementById('customPortfolioSection')?.classList.remove('hidden');
                 const grid = document.getElementById('conceptsGrid');
-                const dynamicHtml = items.map(item => `
+                grid.innerHTML = items.map(item => `
                     <div data-tag="${item.category}" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
-                        ${item.imageData ? `<img src="${item.imageData}" alt="${item.title}" class="w-full h-48 object-cover border-b border-[#E2D9CB]" />` : ''}
+                        ${item.imageData ? `<img src="${item.imageData}" alt="${item.title}" class="w-full h-56 object-cover border-b border-[#E2D9CB]" />` : ''}
                         <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
                             <div class="space-y-2">
                                 <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">${item.category}${item.dimensions ? ' • ' + item.dimensions : ''}</span>
@@ -503,19 +410,7 @@
                         </div>
                     </div>
                 `).join('');
-                grid.insertAdjacentHTML('afterbegin', dynamicHtml);
             } catch (e) {}
-        }
-
-        function filterConcepts(tag, btn) {
-            document.querySelectorAll('.concept-filter').forEach(b => {
-                b.className = 'concept-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]';
-            });
-            btn.className = 'concept-filter px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-wider';
-
-            document.querySelectorAll('.concept-card').forEach(card => {
-                card.style.display = (tag === 'all' || card.dataset.tag === tag) ? '' : 'none';
-            });
         }
     </script>
 </body>
