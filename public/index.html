@@ -588,7 +588,13 @@
         });
 
         window.addEventListener('DOMContentLoaded', () => {
-            renderBriefWorks();
+            const preferredTier = sessionStorage.getItem('cc_preferred_tier');
+            if (preferredTier && BRIEF_WORKS_BY_TIER[preferredTier]) {
+                pickBriefCategory(preferredTier);
+                sessionStorage.removeItem('cc_preferred_tier');
+            } else {
+                renderBriefWorks();
+            }
             const initGoogle = () => {
                 if (window.google && window.google.accounts && window.google.accounts.id) {
                     window.google.accounts.id.initialize({

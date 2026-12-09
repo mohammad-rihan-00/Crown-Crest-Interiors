@@ -116,6 +116,27 @@
             class="w-full accent-[#2C221E] cursor-ew-resize" />
     </section>
 
+    <!-- Complete 3D Home Interior Bundles (Hall + Bedroom + Kitchen + Dining) -->
+    <section id="bundles" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 border-t border-[#E2D9CB] space-y-8">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div>
+                <p class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold mb-1">Full-Home 3D Packages</p>
+                <h2 class="font-serif-editorial text-3xl sm:text-4xl text-[#2C221E]">Complete Home Interior Bundles</h2>
+                <p class="text-xs sm:text-sm text-[#6B5D54] mt-1">
+                    Switch rooms inside each bundle (Hall, Master Bedroom, Modular Kitchen &amp; Dining) across Budget Modern, Mid-Range Classic, and Luxe Royal styles.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="filterBundles('all', this)" class="bundle-filter px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-wider">All Bundles</button>
+                <button type="button" onclick="filterBundles('budget', this)" class="bundle-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Budget • Modern</button>
+                <button type="button" onclick="filterBundles('mid', this)" class="bundle-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Mid-Range • Classic</button>
+                <button type="button" onclick="filterBundles('premium', this)" class="bundle-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]">Luxe • Royal</button>
+            </div>
+        </div>
+
+        <div id="bundlesContainer" class="space-y-8"></div>
+    </section>
+
     <!-- Filterable 3D Home Interior Templates -->
     <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 border-t border-[#E2D9CB] space-y-8">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -321,7 +342,118 @@
                 beforeImg.style.width = container.clientWidth + 'px';
             }
         }
+        const HOME_BUNDLES = [
+            {
+                id: 'budget',
+                badge: 'Bundle 01 • Budget Tier',
+                title: 'Modern Minimalist Full-Home Bundle',
+                styleTag: 'Modern • Clean Laminate • From ₹683 / sq.ft',
+                summary: 'Bright, clutter-free apartment package covering Hall TV unit, Bedroom wardrobes with lofts, L-shaped modular kitchen, and essential ceiling lights.',
+                rooms: [
+                    { key: 'hall', label: 'Hall / Living', img: '/bundle-budget-hall.webp', desc: 'Light matte-oak floating TV console, L-shaped fabric seating layout, and clean recessed LED false ceiling.' },
+                    { key: 'bedroom', label: 'Master Bedroom', img: '/bundle-budget-bedroom.webp', desc: 'Matte white & light-oak hinged wardrobe with full loft storage, wooden platform bed, and compact study ledge.' },
+                    { key: 'kitchen', label: 'Modular Kitchen', img: '/bundle-budget-kitchen.webp', desc: 'Compact L-shaped kitchen with ivory upper & oak lower laminate shutters, dark granite counter, and under-cabinet LEDs.' }
+                ]
+            },
+            {
+                id: 'mid',
+                badge: 'Bundle 02 • Mid-Range Recommended',
+                title: 'Classic Quiet-Luxury Full-Home Bundle',
+                styleTag: 'Classic • Warm Walnut & Travertine • From ₹963 / sq.ft',
+                summary: 'Our signature warm-travertine and espresso walnut suite with CNC pooja mandir, tall pantry kitchen, fluted master bedroom, and bespoke dining foyer.',
+                rooms: [
+                    { key: 'hall', label: 'Hall & Pooja', img: '/template-living.webp', desc: 'Floating walnut & travertine TV wall, backlit CNC jaali pooja mandir, and 3000K warm cove ceiling.' },
+                    { key: 'bedroom', label: 'Master Bedroom', img: '/template-bedroom.webp', desc: 'Fluted walnut headboard wall, travertine bedside tables, and floor-to-ceiling matte-sand sliding wardrobe.' },
+                    { key: 'kitchen', label: 'Modular Kitchen', img: '/template-kitchen.webp', desc: '18mm BWP marine carcass, champagne acrylic uppers, walnut base units, tall pantry, and soft-close tandem boxes.' },
+                    { key: 'dining', label: 'Dining & Foyer', img: '/template-dining.webp', desc: 'Travertine 6-seater dining, fluted walnut foyer screen with warm LED backlight, and built-in credenza console.' }
+                ]
+            },
+            {
+                id: 'premium',
+                badge: 'Bundle 03 • Luxe Tier',
+                title: 'Royal Heritage Bespoke Full-Home Bundle',
+                styleTag: 'Royal • Brass, Marble & PU • From ₹1,330 / sq.ft',
+                summary: 'Opulent villa-grade interiors featuring brass-inlaid wall moldings, Calacatta marble TV & kitchen island, tufted suite, and fluted glass walk-in wardrobes.',
+                rooms: [
+                    { key: 'hall', label: 'Royal Hall', img: '/bundle-luxe-hall.webp', desc: 'Antique brass-trimmed wall wainscoting, backlit Calacatta marble TV wall, crystal chandelier, and carved pooja alcove.' },
+                    { key: 'bedroom', label: 'Royal Suite', img: '/bundle-luxe-bedroom.webp', desc: 'Emerald tufted velvet headboard, crystal bedside pendants, bronze-tinted fluted glass wardrobe, and marble vanity.' },
+                    { key: 'kitchen', label: 'Island Kitchen', img: '/bundle-luxe-kitchen.webp', desc: 'Waterfall Italian marble island, smoked walnut & PU tall cabinetry, antique brass handles, and backlit glass crockery vitrine.' }
+                ]
+            }
+        ];
+
+        const activeBundleRooms = { budget: 0, mid: 0, premium: 0 };
+        let activeBundleFilter = 'all';
+
+        function renderBundles() {
+            const container = document.getElementById('bundlesContainer');
+            if (!container) return;
+
+            const list = HOME_BUNDLES.filter(b => activeBundleFilter === 'all' || b.id === activeBundleFilter);
+            container.innerHTML = list.map(b => {
+                const roomIdx = activeBundleRooms[b.id] || 0;
+                const room = b.rooms[roomIdx] || b.rooms[0];
+
+                return `
+                    <div class="bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_18px_45px_-18px_rgba(44,34,30,0.1)]">
+                        <div class="lg:col-span-7 relative bg-[#EFE7DA] cursor-pointer group overflow-hidden" onclick="openRenderLightbox('${room.img}', '${b.title} — ${room.label}')">
+                            <img src="${room.img}" alt="${b.title} - ${room.label}" class="w-full h-64 sm:h-80 lg:h-full min-h-[280px] object-cover group-hover:scale-[1.02] transition duration-500" />
+                            <span class="absolute top-3 left-3 bg-[#2C221E]/90 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-3 py-1">${room.label}</span>
+                            <span class="absolute bottom-3 right-3 bg-[#FFFCF7]/95 text-[#2C221E] text-[10px] uppercase tracking-widest px-2.5 py-1 font-medium">Tap to Zoom</span>
+                        </div>
+                        <div class="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                            <div class="space-y-3">
+                                <span class="text-[10px] uppercase tracking-[0.22em] text-[#9A7B48] font-semibold block">${b.badge}</span>
+                                <h3 class="font-serif-editorial text-2xl sm:text-3xl text-[#2C221E]">${b.title}</h3>
+                                <p class="text-[11px] font-medium text-[#8C6D3F] uppercase tracking-wider">${b.styleTag}</p>
+                                <p class="text-xs text-[#6B5D54] leading-relaxed">${b.summary}</p>
+                            </div>
+
+                            <div class="space-y-3 pt-2 border-t border-[#E2D9CB]">
+                                <p class="text-[10px] uppercase tracking-widest text-[#6B5D54] font-semibold">Switch Room in This Bundle:</p>
+                                <div class="flex flex-wrap gap-2">
+                                    ${b.rooms.map((r, idx) => `
+                                        <button type="button" onclick="selectBundleRoom('${b.id}', ${idx})"
+                                            class="px-3 py-1.5 text-[11px] uppercase tracking-wider border transition ${
+                                                idx === roomIdx
+                                                    ? 'bg-[#2C221E] text-[#F7F3EC] border-[#2C221E]'
+                                                    : 'bg-[#F7F3EC] text-[#6B5D54] border-[#D8CEBE] hover:border-[#2C221E]'
+                                            }">
+                                            ${r.label}
+                                        </button>
+                                    `).join('')}
+                                </div>
+                                <p class="text-xs text-[#2C221E] bg-[#F7F3EC] border border-[#E2D9CB] p-3 leading-relaxed">${room.desc}</p>
+                            </div>
+
+                            <div class="pt-1">
+                                <a href="/#quote" onclick="sessionStorage.setItem('cc_preferred_tier', '${b.id}')"
+                                    class="inline-block w-full text-center px-5 py-3 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition">
+                                    Get Quote for This Bundle &rarr;
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function selectBundleRoom(bundleId, roomIdx) {
+            activeBundleRooms[bundleId] = roomIdx;
+            renderBundles();
+        }
+
+        function filterBundles(tier, btn) {
+            activeBundleFilter = tier;
+            document.querySelectorAll('.bundle-filter').forEach(b => {
+                b.className = 'bundle-filter px-4 py-2 bg-[#FFFCF7] border border-[#D8CEBE] text-[#6B5D54] text-[11px] uppercase tracking-wider hover:border-[#2C221E]';
+            });
+            btn.className = 'bundle-filter px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-wider';
+            renderBundles();
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
+            renderBundles();
             syncBeforeImageWidth();
             loadPortfolioItems();
         });
