@@ -299,57 +299,95 @@
         const activeBundleRooms = { budget: 0, mid: 0, premium: 0 };
         let activeBundleFilter = 'all';
 
+        function sanitizeBundleImageUrl(url) {
+            const raw = String(url || '').trim();
+            if (!raw || raw.includes('..')) return '';
+            if (/^\/[A-Za-z0-9._/-]+\.(?:jpg|jpeg|png|webp)$/i.test(raw)) return raw;
+            return '';
+        }
+
+        function sanitizePortfolioImageUrl(url) {
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) return raw;
+            if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) return raw;
+            return '';
+        }
+
+        function pCreateEl(tag, className, text) {
+            const el = document.createElement(tag);
+            if (className) el.className = className;
+            if (text !== undefined && text !== null) el.textContent = String(text);
+            return el;
+        }
+
         function renderBundles() {
             const container = document.getElementById('bundlesContainer');
             if (!container) return;
 
             const list = HOME_BUNDLES.filter(b => activeBundleFilter === 'all' || b.id === activeBundleFilter);
-            container.innerHTML = list.map(b => {
+            container.replaceChildren();
+
+            list.forEach(b => {
                 const roomIdx = activeBundleRooms[b.id] || 0;
                 const room = b.rooms[roomIdx] || b.rooms[0];
 
-                return `
-                    <div class="bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_18px_45px_-18px_rgba(44,34,30,0.1)]">
-                        <div class="lg:col-span-7 relative bg-[#EFE7DA] cursor-pointer group overflow-hidden" onclick="openRenderLightbox('${room.img}', '${b.title} — ${room.label}')">
-                            <img src="${room.img}" alt="${b.title} - ${room.label}" class="w-full h-64 sm:h-80 lg:h-full min-h-[280px] object-cover group-hover:scale-[1.02] transition duration-500" />
-                            <span class="absolute top-3 left-3 bg-[#2C221E]/90 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-3 py-1">${room.label}</span>
-                            <span class="absolute bottom-3 right-3 bg-[#FFFCF7]/95 text-[#2C221E] text-[10px] uppercase tracking-widest px-2.5 py-1 font-medium">Tap to Zoom</span>
-                        </div>
-                        <div class="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-5">
-                            <div class="space-y-3">
-                                <span class="text-[10px] uppercase tracking-[0.22em] text-[#9A7B48] font-semibold block">${b.badge}</span>
-                                <h3 class="font-serif-editorial text-2xl sm:text-3xl text-[#2C221E]">${b.title}</h3>
-                                <p class="text-[11px] font-medium text-[#8C6D3F] uppercase tracking-wider">${b.styleTag}</p>
-                                <p class="text-xs text-[#6B5D54] leading-relaxed">${b.summary}</p>
-                            </div>
+                const wrapper = pCreateEl('div', 'bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_18px_45px_-18px_rgba(44,34,30,0.1)]');
 
-                            <div class="space-y-3 pt-2 border-t border-[#E2D9CB]">
-                                <p class="text-[10px] uppercase tracking-widest text-[#6B5D54] font-semibold">Switch Room in This Bundle:</p>
-                                <div class="flex flex-wrap gap-2">
-                                    ${b.rooms.map((r, idx) => `
-                                        <button type="button" onclick="selectBundleRoom('${b.id}', ${idx})"
-                                            class="px-3 py-1.5 text-[11px] uppercase tracking-wider border transition ${
-                                                idx === roomIdx
-                                                    ? 'bg-[#2C221E] text-[#F7F3EC] border-[#2C221E]'
-                                                    : 'bg-[#F7F3EC] text-[#6B5D54] border-[#D8CEBE] hover:border-[#2C221E]'
-                                            }">
-                                            ${r.label}
-                                        </button>
-                                    `).join('')}
-                                </div>
-                                <p class="text-xs text-[#2C221E] bg-[#F7F3EC] border border-[#E2D9CB] p-3 leading-relaxed">${room.desc}</p>
-                            </div>
+                const imgCol = pCreateEl('div', 'lg:col-span-7 relative bg-[#EFE7DA] cursor-pointer group overflow-hidden');
+                const safeRoomImg = sanitizeBundleImageUrl(room.img);
+                if (safeRoomImg) {
+                    imgCol.addEventListener('click', () => openRenderLightbox(safeRoomImg, `${b.title} — ${room.label}`));
+                    const img = pCreateEl('img', 'w-full h-64 sm:h-80 lg:h-full min-h-[280px] object-cover group-hover:scale-[1.02] transition duration-500');
+                    img.src = safeRoomImg;
+                    img.alt = `${b.title} - ${room.label}`;
+                    imgCol.appendChild(img);
+                }
+                imgCol.appendChild(pCreateEl('span', 'absolute top-3 left-3 bg-[#2C221E]/90 text-[#F7F3EC] text-[10px] uppercase tracking-widest px-3 py-1', room.label));
+                imgCol.appendChild(pCreateEl('span', 'absolute bottom-3 right-3 bg-[#FFFCF7]/95 text-[#2C221E] text-[10px] uppercase tracking-widest px-2.5 py-1 font-medium', 'Tap to Zoom'));
 
-                            <div class="pt-1">
-                                <a href="/#quote" onclick="sessionStorage.setItem('cc_preferred_tier', '${b.id}')"
-                                    class="inline-block w-full text-center px-5 py-3 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition">
-                                    Get Quote for This Bundle &rarr;
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+                const contentCol = pCreateEl('div', 'lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-5');
+
+                const topBlock = pCreateEl('div', 'space-y-3');
+                topBlock.appendChild(pCreateEl('span', 'text-[10px] uppercase tracking-[0.22em] text-[#9A7B48] font-semibold block', b.badge));
+                topBlock.appendChild(pCreateEl('h3', 'font-serif-editorial text-2xl sm:text-3xl text-[#2C221E]', b.title));
+                topBlock.appendChild(pCreateEl('p', 'text-[11px] font-medium text-[#8C6D3F] uppercase tracking-wider', b.styleTag));
+                topBlock.appendChild(pCreateEl('p', 'text-xs text-[#6B5D54] leading-relaxed', b.summary));
+
+                const roomSwitcher = pCreateEl('div', 'space-y-3 pt-2 border-t border-[#E2D9CB]');
+                roomSwitcher.appendChild(pCreateEl('p', 'text-[10px] uppercase tracking-widest text-[#6B5D54] font-semibold', 'Switch Room in This Bundle:'));
+                const btnRow = pCreateEl('div', 'flex flex-wrap gap-2');
+                b.rooms.forEach((r, idx) => {
+                    const btn = pCreateEl(
+                        'button',
+                        `px-3 py-1.5 text-[11px] uppercase tracking-wider border transition ${
+                            idx === roomIdx
+                                ? 'bg-[#2C221E] text-[#F7F3EC] border-[#2C221E]'
+                                : 'bg-[#F7F3EC] text-[#6B5D54] border-[#D8CEBE] hover:border-[#2C221E]'
+                        }`,
+                        r.label
+                    );
+                    btn.type = 'button';
+                    btn.addEventListener('click', () => selectBundleRoom(b.id, idx));
+                    btnRow.appendChild(btn);
+                });
+                roomSwitcher.appendChild(btnRow);
+                roomSwitcher.appendChild(pCreateEl('p', 'text-xs text-[#2C221E] bg-[#F7F3EC] border border-[#E2D9CB] p-3 leading-relaxed', room.desc));
+
+                const ctaWrap = pCreateEl('div', 'pt-1');
+                const ctaLink = pCreateEl('a', 'inline-block w-full text-center px-5 py-3 bg-[#2C221E] text-[#F7F3EC] text-[11px] uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition', 'Get Quote for This Bundle →');
+                ctaLink.href = '/#quote';
+                ctaLink.addEventListener('click', () => sessionStorage.setItem('cc_preferred_tier', b.id));
+                ctaWrap.appendChild(ctaLink);
+
+                contentCol.appendChild(topBlock);
+                contentCol.appendChild(roomSwitcher);
+                contentCol.appendChild(ctaWrap);
+
+                wrapper.appendChild(imgCol);
+                wrapper.appendChild(contentCol);
+                container.appendChild(wrapper);
+            });
         }
 
         function selectBundleRoom(bundleId, roomIdx) {
@@ -405,19 +443,34 @@
 
                 document.getElementById('customPortfolioSection')?.classList.remove('hidden');
                 const grid = document.getElementById('conceptsGrid');
-                grid.innerHTML = items.map(item => `
-                    <div data-tag="${item.category}" class="concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col">
-                        ${item.imageData ? `<img src="${item.imageData}" alt="${item.title}" class="w-full h-56 object-cover border-b border-[#E2D9CB]" />` : ''}
-                        <div class="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                            <div class="space-y-2">
-                                <span class="text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold">${item.category}${item.dimensions ? ' • ' + item.dimensions : ''}</span>
-                                <h3 class="font-serif-editorial text-2xl text-[#2C221E]">${item.title}</h3>
-                                <p class="text-xs text-[#6B5D54] leading-relaxed">${item.description}</p>
-                            </div>
-                            ${item.specs ? `<p class="text-[11px] text-[#8C6D3F] pt-2 border-t border-[#E2D9CB]">${item.specs}</p>` : ''}
-                        </div>
-                    </div>
-                `).join('');
+                grid.replaceChildren();
+                items.forEach(item => {
+                    const card = pCreateEl('div', 'concept-card bg-[#FFFCF7] border border-[#E2D9CB] overflow-hidden flex flex-col');
+                    card.setAttribute('data-tag', String(item.category || 'living'));
+
+                    const safeImg = sanitizePortfolioImageUrl(item.imageData);
+                    if (safeImg) {
+                        const img = pCreateEl('img', 'w-full h-56 object-cover border-b border-[#E2D9CB]');
+                        img.src = safeImg;
+                        img.alt = item.title || 'Project Showcase';
+                        card.appendChild(img);
+                    }
+
+                    const body = pCreateEl('div', 'p-6 space-y-3 flex-1 flex flex-col justify-between');
+                    const top = pCreateEl('div', 'space-y-2');
+                    const tagText = `${item.category || 'living'}${item.dimensions ? ' • ' + item.dimensions : ''}`;
+                    top.appendChild(pCreateEl('span', 'text-[10px] uppercase tracking-[0.2em] text-[#9A7B48] font-semibold', tagText));
+                    top.appendChild(pCreateEl('h3', 'font-serif-editorial text-2xl text-[#2C221E]', item.title || 'Untitled Concept'));
+                    top.appendChild(pCreateEl('p', 'text-xs text-[#6B5D54] leading-relaxed', item.description || ''));
+                    body.appendChild(top);
+
+                    if (item.specs) {
+                        body.appendChild(pCreateEl('p', 'text-[11px] text-[#8C6D3F] pt-2 border-t border-[#E2D9CB]', item.specs));
+                    }
+
+                    card.appendChild(body);
+                    grid.appendChild(card);
+                });
             } catch (e) {}
         }
     </script>

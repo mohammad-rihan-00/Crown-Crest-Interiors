@@ -387,6 +387,10 @@
                         class="w-full min-h-[42px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
                 </div>
                 <p id="gateAuthError" class="hidden text-xs text-red-700"></p>
+                <button type="button" id="gateSwitchLogoutBtn" onclick="logoutAndSwitchAccount()"
+                    class="hidden w-full min-h-[38px] border border-[#2C221E] text-[#2C221E] text-[11px] uppercase tracking-widest font-medium hover:bg-[#EFE7DA] transition">
+                    Log Out First to Switch Account
+                </button>
                 <button type="submit" id="gateEmailSubmitBtn"
                     class="w-full min-h-[44px] bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition">
                     Continue to Quotation &rarr;
@@ -426,6 +430,118 @@
         let chosenBriefCat = 'mid';
         let chosenWorkIds = new Set(['turnkey_mid']);
         let gateAuthMode = 'signup';
+        let isClientAuthenticated = false;
+        let clientCsrfToken = '';
+        let clientSyncInFlight = null;
+        let lastClientSyncAt = 0;
+
+        const authSyncChannel = typeof BroadcastChannel === 'function'
+            ? new BroadcastChannel('cc_auth_sync')
+            : null;
+
+        function broadcastClientAuthSync(action) {
+            try {
+                authSyncChannel?.postMessage({ scope: 'client', action, ts: Date.now() });
+            } catch {}
+        }
+
+        async function syncClientSessionState() {
+            if (clientSyncInFlight) return clientSyncInFlight;
+            clientSyncInFlight = (async () => {
+                let authNetworkFailed = false;
+                try {
+                    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    if (res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        if (data.authenticated) {
+                            isClientAuthenticated = true;
+                            clientCsrfToken = data.csrfToken || '';
+                            lastClientSyncAt = Date.now();
+                            return { ok: true, authenticated: true, csrfToken: clientCsrfToken };
+                        }
+                    }
+                    if (res.status === 401) {
+                        isClientAuthenticated = false;
+                    } else if (!res.ok) {
+                        authNetworkFailed = true;
+                    }
+                } catch {
+                    authNetworkFailed = true;
+                }
+
+                if (authNetworkFailed) {
+                    return { ok: false, authenticated: isClientAuthenticated, csrfToken: clientCsrfToken };
+                }
+
+                try {
+                    const csrfRes = await fetch('/api/csrf-token?scope=client', { credentials: 'same-origin' });
+                    if (csrfRes.ok) {
+                        const csrfData = await csrfRes.json().catch(() => ({}));
+                        clientCsrfToken = csrfData.csrfToken || '';
+                        lastClientSyncAt = Date.now();
+                        return { ok: true, authenticated: false, csrfToken: clientCsrfToken };
+                    }
+                    if (csrfRes.status === 409) {
+                        const retryMe = await fetch('/api/auth/me', { credentials: 'same-origin' }).catch(() => null);
+                        if (retryMe && retryMe.ok) {
+                            const retryData = await retryMe.json().catch(() => ({}));
+                            if (retryData.authenticated) {
+                                isClientAuthenticated = true;
+                                clientCsrfToken = retryData.csrfToken || '';
+                                lastClientSyncAt = Date.now();
+                                return { ok: true, authenticated: true, csrfToken: clientCsrfToken };
+                            }
+                        }
+                    }
+                } catch {}
+                return { ok: false, authenticated: isClientAuthenticated, csrfToken: clientCsrfToken };
+            })();
+            try {
+                return await clientSyncInFlight;
+            } finally {
+                clientSyncInFlight = null;
+            }
+        }
+
+        async function logoutAndSwitchAccount(retried = false) {
+            const errEl = document.getElementById('gateAuthError');
+            const switchBtn = document.getElementById('gateSwitchLogoutBtn');
+            try {
+                const res = await fetch('/api/auth/logout', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-CSRF-Token': clientCsrfToken }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncClientSessionState();
+                    if (sync.ok && !sync.authenticated) {
+                        isClientAuthenticated = false;
+                        clientCsrfToken = sync.csrfToken || '';
+                        errEl.classList.add('hidden');
+                        switchBtn.classList.add('hidden');
+                        broadcastClientAuthSync('logout');
+                        return;
+                    }
+                    if (sync.ok && sync.authenticated && clientCsrfToken) {
+                        return logoutAndSwitchAccount(true);
+                    }
+                }
+                if (res.ok && data.success) {
+                    isClientAuthenticated = false;
+                    clientCsrfToken = data.csrfToken || '';
+                    errEl.classList.add('hidden');
+                    switchBtn.classList.add('hidden');
+                    broadcastClientAuthSync('logout');
+                } else {
+                    errEl.textContent = data.error || 'Could not log out current session.';
+                    errEl.classList.remove('hidden');
+                }
+            } catch {
+                errEl.textContent = 'Network error while logging out.';
+                errEl.classList.remove('hidden');
+            }
+        }
 
         function pickBriefCategory(cat) {
             chosenBriefCat = cat;
@@ -454,22 +570,30 @@
         function renderBriefWorks() {
             const list = document.getElementById('briefWorkOptions');
             const works = BRIEF_WORKS_BY_TIER[chosenBriefCat] || [];
-            list.innerHTML = works.map(w => {
+            list.replaceChildren();
+            works.forEach(w => {
                 const selected = chosenWorkIds.has(w.id);
-                return `
-                    <button type="button" onclick="toggleBriefWork('${w.id}')"
-                        class="text-left p-3.5 border transition flex items-center justify-between gap-3 ${
-                            selected
-                                ? 'border-[#2C221E] bg-[#2C221E] text-[#F7F3EC]'
-                                : 'border-[#D8CEBE] bg-[#F7F3EC] text-[#2C221E] hover:border-[#2C221E]'
-                        }">
-                        <span class="text-xs sm:text-sm font-medium">${w.name}</span>
-                        <span class="text-[11px] uppercase tracking-wider shrink-0 ${selected ? 'text-[#D8B982]' : 'text-[#8C6D3F]'}">
-                            ${selected ? '✓ Selected' : '+ Add'}
-                        </span>
-                    </button>
-                `;
-            }).join('');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `text-left p-3.5 border transition flex items-center justify-between gap-3 ${
+                    selected
+                        ? 'border-[#2C221E] bg-[#2C221E] text-[#F7F3EC]'
+                        : 'border-[#D8CEBE] bg-[#F7F3EC] text-[#2C221E] hover:border-[#2C221E]'
+                }`;
+                btn.addEventListener('click', () => toggleBriefWork(w.id));
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'text-xs sm:text-sm font-medium';
+                nameSpan.textContent = w.name;
+
+                const statusSpan = document.createElement('span');
+                statusSpan.className = `text-[11px] uppercase tracking-wider shrink-0 ${selected ? 'text-[#D8B982]' : 'text-[#8C6D3F]'}`;
+                statusSpan.textContent = selected ? '✓ Selected' : '+ Add';
+
+                btn.appendChild(nameSpan);
+                btn.appendChild(statusSpan);
+                list.appendChild(btn);
+            });
         }
 
         function toggleBriefWork(id) {
@@ -502,6 +626,7 @@
         function closeGateModal() {
             document.getElementById('quoteGateModal').classList.add('hidden');
             document.getElementById('gateAuthError').classList.add('hidden');
+            document.getElementById('gateSwitchLogoutBtn').classList.add('hidden');
         }
 
         function setGateAuthMode(mode) {
@@ -516,7 +641,7 @@
                 : 'flex-1 py-2 bg-[#EFE7DA] text-[#6B5D54] uppercase tracking-wider font-medium';
         }
 
-        document.getElementById('projectBriefForm').addEventListener('submit', (e) => {
+        document.getElementById('projectBriefForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (chosenWorkIds.size === 0) {
                 alert('Please select at least one work type.');
@@ -524,29 +649,60 @@
             }
             savePendingBrief();
 
-            if (localStorage.getItem('cc_google_client')) {
+            await syncClientSessionState();
+            if (isClientAuthenticated) {
                 window.location.href = '/estimate';
                 return;
             }
             openGateModal();
         });
 
-        async function handleGoogleGateLogin(response) {
+        async function handleGoogleGateLogin(response, retried = false) {
             const errEl = document.getElementById('gateAuthError');
+            const switchBtn = document.getElementById('gateSwitchLogoutBtn');
             errEl.classList.add('hidden');
+            switchBtn.classList.add('hidden');
+            if (!clientCsrfToken) {
+                await syncClientSessionState();
+            }
             try {
                 const res = await fetch('/api/auth/google', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': clientCsrfToken
+                    },
                     body: JSON.stringify({ credential: response.credential })
                 });
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 409) {
+                    await syncClientSessionState();
+                    errEl.textContent = data.error || 'Already signed in. Please log out first before switching accounts.';
+                    errEl.classList.remove('hidden');
+                    switchBtn.classList.remove('hidden');
+                    return;
+                }
+                if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncClientSessionState();
+                    if (sync.ok && isClientAuthenticated) {
+                        errEl.textContent = 'Already signed in. Please log out first before switching accounts.';
+                        errEl.classList.remove('hidden');
+                        switchBtn.classList.remove('hidden');
+                        return;
+                    }
+                    if (sync.ok && clientCsrfToken) {
+                        return handleGoogleGateLogin(response, true);
+                    }
+                }
                 if (!res.ok || !data.success) {
                     errEl.textContent = data.error || 'Google sign-in failed.';
                     errEl.classList.remove('hidden');
                     return;
                 }
-                localStorage.setItem('cc_google_client', JSON.stringify(data.client));
+                isClientAuthenticated = true;
+                clientCsrfToken = data.csrfToken || '';
+                broadcastClientAuthSync('login');
                 window.location.href = '/estimate';
             } catch (err) {
                 errEl.textContent = 'Network error during Google sign-in.';
@@ -554,10 +710,40 @@
             }
         }
 
+        async function submitGateEmailAuth(url, payload, retried = false) {
+            const res = await fetch(url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': clientCsrfToken
+                },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                const sync = await syncClientSessionState();
+                if (sync.ok && isClientAuthenticated) {
+                    return {
+                        res: { status: 409, ok: false },
+                        data: { error: 'Already signed in. Please log out first before switching accounts.' }
+                    };
+                }
+                if (sync.ok && clientCsrfToken) {
+                    return submitGateEmailAuth(url, payload, true);
+                }
+            }
+            return { res, data };
+        }
+
         document.getElementById('gateEmailAuthForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const errEl = document.getElementById('gateAuthError');
+            const switchBtn = document.getElementById('gateSwitchLogoutBtn');
+            const submitBtn = document.getElementById('gateEmailSubmitBtn');
             errEl.classList.add('hidden');
+            switchBtn.classList.add('hidden');
             const brief = savePendingBrief();
 
             const payload = {
@@ -574,28 +760,80 @@
                 }
             }
 
-            const url = gateAuthMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
+            submitBtn.disabled = true;
+            const origText = submitBtn.textContent;
+            submitBtn.textContent = gateAuthMode === 'signup' ? 'Creating Account...' : 'Signing In...';
 
-            if (!res.ok || !data.success) {
-                errEl.textContent = data.error || 'Authentication failed.';
+            try {
+                if (!clientCsrfToken) {
+                    await syncClientSessionState();
+                }
+                const url = gateAuthMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+                const { res, data } = await submitGateEmailAuth(url, payload, false);
+
+                if (res.status === 409) {
+                    await syncClientSessionState();
+                    errEl.textContent = data.error || 'Already signed in. Please log out first before switching accounts.';
+                    errEl.classList.remove('hidden');
+                    if (isClientAuthenticated) {
+                        switchBtn.classList.remove('hidden');
+                    }
+                    return;
+                }
+                if (!res.ok || !data.success) {
+                    errEl.textContent = data.error || 'Authentication failed.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+
+                isClientAuthenticated = true;
+                clientCsrfToken = data.csrfToken || '';
+                broadcastClientAuthSync('login');
+                window.location.href = '/estimate';
+            } catch {
+                errEl.textContent = 'Network error while signing in. Please try again.';
                 errEl.classList.remove('hidden');
-                return;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origText;
             }
+        });
 
-            localStorage.setItem('cc_google_client', JSON.stringify({
-                name: data.user.name,
-                email: data.user.email
-            }));
-            window.location.href = '/estimate';
+        async function reconcileClientPageState() {
+            const sync = await syncClientSessionState();
+            if (sync.ok && isClientAuthenticated) {
+                const modal = document.getElementById('quoteGateModal');
+                if (modal && !modal.classList.contains('hidden')) {
+                    closeGateModal();
+                }
+            } else if (sync.ok && !isClientAuthenticated) {
+                document.getElementById('gateSwitchLogoutBtn')?.classList.add('hidden');
+            }
+        }
+
+        if (authSyncChannel) {
+            authSyncChannel.addEventListener('message', (event) => {
+                if (event.data?.scope === 'client') {
+                    reconcileClientPageState();
+                }
+            });
+        }
+
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                reconcileClientPageState();
+            }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastClientSyncAt > 1500) {
+                reconcileClientPageState();
+            }
         });
 
         window.addEventListener('DOMContentLoaded', () => {
+            localStorage.removeItem('cc_google_client');
+            syncClientSessionState();
             const preferredTier = sessionStorage.getItem('cc_preferred_tier');
             if (preferredTier && BRIEF_WORKS_BY_TIER[preferredTier]) {
                 pickBriefCategory(preferredTier);

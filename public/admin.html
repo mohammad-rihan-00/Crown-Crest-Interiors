@@ -29,7 +29,7 @@
         <input type="password" id="pinInput" placeholder="Enter Admin Password"
             onkeydown="if(event.key==='Enter') unlockAdmin()"
             class="w-full bg-black border border-neutral-700 px-4 py-3 text-base sm:text-sm mb-4 outline-none focus:border-[#C6A87C] rounded-none" />
-        <button onclick="unlockAdmin()"
+        <button id="adminLoginBtn" onclick="unlockAdmin()"
             class="w-full py-3 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90 transition">
             Access Client Quotations
         </button>
@@ -61,6 +61,35 @@
                     class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-xs uppercase tracking-wider text-neutral-300 hover:border-red-400 hover:text-red-300">
                     Log Out
                 </button>
+            </div>
+        </div>
+
+        <div id="adminNoticeBanner" role="alert" class="hidden mb-6 p-4 border text-xs"></div>
+
+        <div id="trackerLinkBanner" class="hidden mb-6 p-4 border border-[#C6A87C]/60 bg-[#171510] text-xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-[#C6A87C] uppercase tracking-wider font-semibold">
+                    Private Tracker Link for <span id="trackerBannerLeadId"></span>
+                </p>
+                <button type="button" id="closeTrackerBannerBtn"
+                    class="text-neutral-400 hover:text-white text-[11px] uppercase tracking-wider">
+                    Dismiss
+                </button>
+            </div>
+            <p class="text-[11px] text-neutral-400">
+                Share this private link with your client. Reissuing immediately invalidates any previously shared link.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" id="trackerBannerUrlInput" readonly
+                    class="flex-1 bg-black border border-neutral-700 px-3 py-2 text-xs font-mono text-neutral-200 outline-none select-all" />
+                <button type="button" id="copyTrackerBannerBtn"
+                    class="px-4 py-2 bg-[#C6A87C] text-black text-[11px] uppercase tracking-wider font-semibold hover:opacity-90">
+                    Copy Link
+                </button>
+                <a id="openTrackerBannerLink" href="/track" target="_blank" rel="noopener noreferrer"
+                    class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-[11px] uppercase tracking-wider hover:border-[#C6A87C] text-center">
+                    Open Tracker
+                </a>
             </div>
         </div>
 
@@ -175,7 +204,7 @@
                 </div>
                 <textarea id="portDesc" rows="2" required placeholder="Short project description..."
                     class="w-full bg-black border border-neutral-700 px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#C6A87C]"></textarea>
-                <button type="submit" class="px-6 py-2.5 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90">
+                <button id="portfolioSubmitBtn" type="submit" class="px-6 py-2.5 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90">
                     Publish to /projects
                 </button>
             </form>
@@ -185,78 +214,455 @@
     </div>
 
     <script>
-        let adminToken = sessionStorage.getItem('cc_admin_token') || '';
+        let isAdminAuthenticated = false;
+        let adminCsrfToken = '';
         let allLeads = [];
+        let adminSyncInFlight = null;
+        let lastAdminSyncAt = 0;
 
-        function adminAuthHeaders(extra = {}) {
-            return { ...extra, 'Authorization': `Bearer ${adminToken}` };
+        const adminAuthChannel = typeof BroadcastChannel === 'function'
+            ? new BroadcastChannel('cc_auth_sync')
+            : null;
+
+        function broadcastAdminAuthSync(action) {
+            try {
+                adminAuthChannel?.postMessage({ scope: 'admin', action, ts: Date.now() });
+            } catch {}
         }
 
-        function logoutAdmin() {
-            adminToken = '';
+        function showAdminNotice(message, type = 'error') {
+            const banner = document.getElementById('adminNoticeBanner');
+            if (!banner || !message) return;
+            banner.className = type === 'success'
+                ? 'mb-6 p-4 border border-emerald-500/50 bg-emerald-950/40 text-emerald-200 text-xs flex items-center justify-between gap-4'
+                : 'mb-6 p-4 border border-red-500/50 bg-red-950/40 text-red-200 text-xs flex items-center justify-between gap-4';
+            banner.textContent = message;
+            banner.classList.remove('hidden');
+        }
+
+        function clearAdminNotice() {
+            const banner = document.getElementById('adminNoticeBanner');
+            if (!banner) return;
+            banner.textContent = '';
+            banner.classList.add('hidden');
+        }
+
+        function sanitizeFloorPlanUrl(url) {
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+                return raw;
+            }
+            if (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+                return raw;
+            }
+            if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) {
+                return raw;
+            }
+            return '';
+        }
+
+        function sanitizeImageUrl(url) {
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+                return raw;
+            }
+            if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) {
+                return raw;
+            }
+            return '';
+        }
+
+        function sanitizeAvatarUrl(url) {
+            const safeLocal = sanitizeImageUrl(url);
+            if (safeLocal) return safeLocal;
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            try {
+                const parsed = new URL(raw);
+                if (parsed.protocol === 'https:' && (parsed.hostname === 'googleusercontent.com' || parsed.hostname.endsWith('.googleusercontent.com'))) {
+                    return parsed.href;
+                }
+            } catch {}
+            return '';
+        }
+
+        function sanitizeTelHref(phone) {
+            const cleaned = String(phone || '').trim().replace(/[^0-9+]/g, '');
+            return /^\+?[0-9]{6,16}$/.test(cleaned) ? `tel:${cleaned}` : '';
+        }
+
+        function sanitizeDownloadName(name, fallback = 'floorplan') {
+            const cleaned = String(name || '').trim().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '');
+            return cleaned.slice(0, 80) || fallback;
+        }
+
+        function sanitizeCsvCell(value) {
+            let str = String(value ?? '');
+            if (/^[\t\r\n ]*[=+\-@\t\r]/.test(str)) {
+                str = `'${str}`;
+            }
+            return `"${str.replace(/"/g, '""')}"`;
+        }
+
+        function createEl(tag, className, text) {
+            const el = document.createElement(tag);
+            if (className) el.className = className;
+            if (text !== undefined && text !== null) el.textContent = String(text);
+            return el;
+        }
+
+        function showTrackerLinkBanner(leadId, trackingPath) {
+            const banner = document.getElementById('trackerLinkBanner');
+            const idEl = document.getElementById('trackerBannerLeadId');
+            const inputEl = document.getElementById('trackerBannerUrlInput');
+            const openEl = document.getElementById('openTrackerBannerLink');
+            if (!banner || !idEl || !inputEl || !openEl) return;
+            const safePath = String(trackingPath || '').trim();
+            if (!safePath.startsWith('/track?')) return;
+            const fullUrl = `${window.location.origin}${safePath}`;
+            idEl.textContent = String(leadId || '');
+            inputEl.value = fullUrl;
+            openEl.href = safePath;
+            banner.classList.remove('hidden');
+        }
+
+        function hideTrackerLinkBanner() {
+            const banner = document.getElementById('trackerLinkBanner');
+            const idEl = document.getElementById('trackerBannerLeadId');
+            const inputEl = document.getElementById('trackerBannerUrlInput');
+            const openEl = document.getElementById('openTrackerBannerLink');
+            if (idEl) idEl.textContent = '';
+            if (inputEl) inputEl.value = '';
+            if (openEl) openEl.href = '/track';
+            if (banner) banner.classList.add('hidden');
+        }
+
+        function adminMutateHeaders(extra = {}) {
+            return { ...extra, 'X-CSRF-Token': adminCsrfToken };
+        }
+
+        async function syncAdminSessionState() {
+            if (adminSyncInFlight) return adminSyncInFlight;
+            adminSyncInFlight = (async () => {
+                try {
+                    const res = await fetch('/api/admin/me', { credentials: 'same-origin' });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.authenticated) {
+                        isAdminAuthenticated = true;
+                        adminCsrfToken = data.adminCsrfToken || '';
+                        lastAdminSyncAt = Date.now();
+                        return { ok: true, authenticated: true, adminCsrfToken };
+                    }
+                    if (res.status === 401) {
+                        isAdminAuthenticated = false;
+                        adminCsrfToken = data.adminCsrfToken || '';
+                        lastAdminSyncAt = Date.now();
+                        return { ok: true, authenticated: false, adminCsrfToken };
+                    }
+                    return {
+                        ok: false,
+                        authenticated: isAdminAuthenticated,
+                        adminCsrfToken,
+                        error: data.error || 'Could not verify admin session.'
+                    };
+                } catch {
+                    return {
+                        ok: false,
+                        authenticated: isAdminAuthenticated,
+                        adminCsrfToken,
+                        error: 'Network error while verifying admin session.'
+                    };
+                }
+            })();
+            try {
+                return await adminSyncInFlight;
+            } finally {
+                adminSyncInFlight = null;
+            }
+        }
+
+        async function clearAdminSessionUi(refreshCsrf = true, errorMessage = '') {
+            isAdminAuthenticated = false;
+            allLeads = [];
+            try {
+                allClients = [];
+                googleAccounts = [];
+                googleLoginLogs = [];
+                allSiteVisits = [];
+                adminPortfolio = [];
+            } catch {}
+            ['queriesContainer', 'clientsContainer', 'googleAccountsContainer', 'loginLogsContainer', 'siteVisitsContainer', 'adminPortfolioContainer'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.replaceChildren();
+            });
+            hideTrackerLinkBanner();
+            Object.entries({
+                statTotal: '0',
+                statNew: '0',
+                statLatest: '—',
+                statClients: '0 Registered Accounts',
+                statGoogleAccounts: '0 Accounts',
+                statLoginLogs: '0 Logins',
+                statSiteVisits: '0 Visits'
+            }).forEach(([id, defaultText]) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = defaultText;
+            });
             sessionStorage.removeItem('cc_admin_token');
+            clearAdminNotice();
             document.getElementById('pinInput').value = '';
             document.getElementById('dashboardContent').classList.add('hidden');
             document.getElementById('loginModal').classList.remove('hidden');
+            const errEl = document.getElementById('loginError');
+            if (errEl) {
+                if (errorMessage) {
+                    errEl.textContent = errorMessage;
+                    errEl.classList.remove('hidden');
+                } else {
+                    errEl.classList.add('hidden');
+                }
+            }
+            if (refreshCsrf) {
+                await syncAdminSessionState();
+            }
         }
 
-        async function unlockAdmin() {
-            const password = document.getElementById('pinInput').value.trim();
-            const errEl = document.getElementById('loginError');
-            errEl.classList.add('hidden');
-
-            const res = await fetch('/api/admin/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password })
-            });
-            const data = await res.json().catch(() => ({}));
-
-            if (!res.ok || !data.success || !data.token) {
-                errEl.textContent = data.error || 'Incorrect Admin password.';
-                errEl.classList.remove('hidden');
-                return;
+        async function adminFetchJson(url, options = {}, { retried = false } = {}) {
+            const method = String(options.method || 'GET').toUpperCase();
+            const isMutation = method !== 'GET' && method !== 'HEAD';
+            const headers = isMutation ? adminMutateHeaders(options.headers || {}) : (options.headers || {});
+            let res;
+            try {
+                res = await fetch(url, {
+                    ...options,
+                    method,
+                    credentials: 'same-origin',
+                    headers
+                });
+            } catch {
+                showAdminNotice('Network error while communicating with the server. Please check your connection.', 'error');
+                return { handled: true, networkError: true, res: null, data: {} };
             }
 
-            adminToken = data.token;
-            sessionStorage.setItem('cc_admin_token', adminToken);
-            document.getElementById('loginModal').classList.add('hidden');
-            document.getElementById('dashboardContent').classList.remove('hidden');
-            await fetchLeads();
+            const data = await res.json().catch(() => ({}));
+
+            if (res.status === 401) {
+                await clearAdminSessionUi(true, data.error || 'Admin session expired. Please sign in again.');
+                return { handled: true, authCleared: true, res, data };
+            }
+
+            if (res.status === 403) {
+                const sync = await syncAdminSessionState();
+                if (sync.ok && !sync.authenticated) {
+                    await clearAdminSessionUi(false, 'Admin session expired. Please sign in again.');
+                    return { handled: true, authCleared: true, res, data };
+                }
+                if (isMutation && !retried && data.error === 'Invalid or missing CSRF token.' && sync.ok && sync.authenticated && adminCsrfToken) {
+                    return adminFetchJson(url, options, { retried: true });
+                }
+                showAdminNotice(
+                    data.error || 'Security verification blocked this request. Your session remains active; please retry.',
+                    'error'
+                );
+                return { handled: true, csrfOrOriginError: true, res, data };
+            }
+
+            return { handled: false, networkError: false, res, data };
+        }
+
+        async function logoutAdmin(retried = false) {
+            try {
+                const res = await fetch('/api/admin/logout', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: adminMutateHeaders()
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncAdminSessionState();
+                    if (sync.ok && !sync.authenticated) {
+                        adminCsrfToken = sync.adminCsrfToken || '';
+                        await clearAdminSessionUi(false);
+                        broadcastAdminAuthSync('logout');
+                        return;
+                    }
+                    if (sync.ok && sync.authenticated && adminCsrfToken) {
+                        return logoutAdmin(true);
+                    }
+                }
+                if (res.ok && data.success) {
+                    adminCsrfToken = data.adminCsrfToken || '';
+                    await clearAdminSessionUi(!adminCsrfToken);
+                    broadcastAdminAuthSync('logout');
+                    return;
+                }
+                showAdminNotice(
+                    data.error || 'Could not log out right now — your admin session may still be active. Please retry Log Out.',
+                    'error'
+                );
+            } catch {
+                showAdminNotice(
+                    'Network error during log out — your admin session may still be active. Please retry Log Out.',
+                    'error'
+                );
+            }
+        }
+
+        async function unlockAdmin(retried = false) {
+            const password = document.getElementById('pinInput').value.trim();
+            const errEl = document.getElementById('loginError');
+            const loginBtn = document.getElementById('adminLoginBtn');
+            errEl.classList.add('hidden');
+
+            if (loginBtn) {
+                loginBtn.disabled = true;
+                loginBtn.textContent = 'Verifying...';
+            }
+
+            try {
+                if (!adminCsrfToken) {
+                    const initSync = await syncAdminSessionState();
+                    if (initSync.ok && initSync.authenticated) {
+                        document.getElementById('loginModal').classList.add('hidden');
+                        document.getElementById('dashboardContent').classList.remove('hidden');
+                        clearAdminNotice();
+                        await fetchLeads();
+                        return;
+                    }
+                }
+
+                const res = await fetch('/api/admin/login', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: adminMutateHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ password })
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.status === 409) {
+                    const sync = await syncAdminSessionState();
+                    if (sync.ok && sync.authenticated) {
+                        document.getElementById('loginModal').classList.add('hidden');
+                        document.getElementById('dashboardContent').classList.remove('hidden');
+                        clearAdminNotice();
+                        await fetchLeads();
+                        return;
+                    }
+                    errEl.textContent = data.error || 'Session state changed. Please retry sign-in.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+
+                if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncAdminSessionState();
+                    if (sync.ok && sync.authenticated) {
+                        document.getElementById('loginModal').classList.add('hidden');
+                        document.getElementById('dashboardContent').classList.remove('hidden');
+                        clearAdminNotice();
+                        await fetchLeads();
+                        return;
+                    }
+                    if (sync.ok && !sync.authenticated && adminCsrfToken) {
+                        return await unlockAdmin(true);
+                    }
+                }
+
+                if (!res.ok || !data.success || !data.adminCsrfToken) {
+                    errEl.textContent = data.error || 'Incorrect Admin password.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+
+                isAdminAuthenticated = true;
+                adminCsrfToken = data.adminCsrfToken;
+                document.getElementById('loginModal').classList.add('hidden');
+                document.getElementById('dashboardContent').classList.remove('hidden');
+                clearAdminNotice();
+                broadcastAdminAuthSync('login');
+                await fetchLeads();
+            } catch {
+                errEl.textContent = 'Network error during sign-in. Please check your connection.';
+                errEl.classList.remove('hidden');
+            } finally {
+                if (loginBtn) {
+                    loginBtn.disabled = false;
+                    loginBtn.textContent = 'Access Client Quotations';
+                }
+            }
         }
 
         async function fetchLeads() {
-            if (!adminToken) return;
-            const res = await fetch('/api/admin/inquiries', {
-                headers: adminAuthHeaders()
-            });
-            if (res.status === 401 || res.status === 403) {
-                logoutAdmin();
+            if (!isAdminAuthenticated) return;
+            const result = await adminFetchJson('/api/admin/inquiries');
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load client quotation queries.', 'error');
                 return;
             }
-            if (res.ok) {
-                const data = await res.json();
-                allLeads = data.leads || [];
-                renderLeads();
-            }
+            allLeads = result.data.leads || [];
+            renderLeads();
         }
 
         async function updateStatus(id, status) {
-            await fetch(`/api/admin/inquiries/${id}`, {
+            const result = await adminFetchJson(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
                 method: 'PATCH',
-                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status })
             });
-            fetchLeads();
+            if (result.handled) {
+                if (!result.authCleared && allLeads.length) renderLeads();
+                return;
+            }
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not update lead status.', 'error');
+                renderLeads();
+                return;
+            }
+            clearAdminNotice();
+            await fetchLeads();
         }
 
         async function deleteLead(id) {
             if (!confirm('Delete this quotation permanently?')) return;
-            await fetch(`/api/admin/inquiries/${id}`, {
-                method: 'DELETE',
-                headers: adminAuthHeaders()
+            const result = await adminFetchJson(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+                method: 'DELETE'
             });
-            fetchLeads();
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not delete quotation.', 'error');
+                return;
+            }
+            showAdminNotice(`Quotation ${id} deleted.`, 'success');
+            await fetchLeads();
+        }
+
+        async function reissueTrackerLink(id) {
+            const result = await adminFetchJson(`/api/admin/inquiries/${encodeURIComponent(id)}/tracking-token`, {
+                method: 'POST'
+            });
+            if (result.handled) return;
+            if (!result.res.ok || !result.data.success || !result.data.trackingPath) {
+                showAdminNotice(result.data.error || 'Could not generate tracking link.', 'error');
+                return;
+            }
+            const targetLead = allLeads.find(l => l.id === id);
+            if (targetLead) {
+                targetLead.hasTrackingToken = true;
+                targetLead.trackingTokenIssuedAt = result.data.issuedAt || new Date().toISOString();
+                renderLeads();
+            }
+            showTrackerLinkBanner(id, result.data.trackingPath);
+            const fullUrl = `${window.location.origin}${result.data.trackingPath}`;
+            try {
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    await navigator.clipboard.writeText(fullUrl);
+                    showAdminNotice(`New private tracker link issued for ${id} and copied to clipboard.`, 'success');
+                    return;
+                }
+            } catch {}
+            showAdminNotice(`New private tracker link issued for ${id}. Copy it from the banner above.`, 'success');
         }
 
         function formatWhatsAppPhone(phone) {
@@ -284,12 +690,25 @@
                 return matchesStatus && matchesQuery;
             });
 
+            container.replaceChildren();
+
             if (filtered.length === 0) {
-                container.innerHTML = `<div class="p-12 text-center bg-[#121215] border border-neutral-800 text-neutral-500">No matching client quotation queries found.</div>`;
+                container.appendChild(
+                    createEl('div', 'p-12 text-center bg-[#121215] border border-neutral-800 text-neutral-500', 'No matching client quotation queries found.')
+                );
                 return;
             }
 
-            container.innerHTML = filtered.map(lead => {
+            const STATUS_OPTIONS = ['New', 'Contacted', 'Quoted', 'Closed'];
+            const STAGE_OPTIONS = [
+                { val: '1', label: 'Stage 01: Measurement' },
+                { val: '2', label: 'Stage 02: 3D Design' },
+                { val: '3', label: 'Stage 03: Carpentry' },
+                { val: '4', label: 'Stage 04: Finishing' },
+                { val: '5', label: 'Stage 05: Handover' }
+            ];
+
+            filtered.forEach(lead => {
                 const cleanPhone = formatWhatsAppPhone(lead.phone);
                 const locationText = lead.location || 'Anantapur';
                 const dateFormatted = new Date(lead.submittedAt).toLocaleString('en-IN', {
@@ -297,118 +716,190 @@
                     timeStyle: 'short'
                 });
                 const waMsg = encodeURIComponent(
-                    `Hello ${lead.name}, this is Crown & Crest Interiors regarding your quotation request (${lead.id}) for your ${lead.spaceType} project in ${locationText}.`
+                    `Hello ${lead.name || 'Client'}, this is Crown & Crest Interiors regarding your quotation request (${lead.id}) for your ${lead.spaceType || 'interior'} project in ${locationText}.`
                 );
 
                 const isOverdue = lead.status === 'New' && (Date.now() - new Date(lead.submittedAt).getTime()) > 24 * 60 * 60 * 1000;
                 const currentStage = Number(lead.milestoneStage) || 1;
 
-                return `
-          <div class="bg-[#121215] border ${isOverdue ? 'border-amber-500/70' : 'border-neutral-800'} p-6">
-            <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-neutral-800 pb-4 mb-4 gap-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-mono text-[#C6A87C] mr-1">${lead.id}</span>
-                <span class="text-xs text-neutral-400">Received: ${dateFormatted}</span>
-                ${isOverdue ? `<span class="px-2 py-0.5 bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] uppercase tracking-wider font-semibold">⚠️ Follow-Up Due (&gt;24h)</span>` : ''}
-              </div>
-              <div class="flex flex-wrap items-center gap-3">
-                <select onchange="updateStatus('${lead.id}', this.value)"
-                  class="bg-black border border-neutral-700 text-xs px-3 py-1.5 text-[#C6A87C]">
-                  <option value="New" ${lead.status === 'New' ? 'selected' : ''}>Status: New</option>
-                  <option value="Contacted" ${lead.status === 'Contacted' ? 'selected' : ''}>Status: Contacted</option>
-                  <option value="Quoted" ${lead.status === 'Quoted' ? 'selected' : ''}>Status: Quoted</option>
-                  <option value="Closed" ${lead.status === 'Closed' ? 'selected' : ''}>Status: Closed</option>
-                </select>
-                <select onchange="updateMilestone('${lead.id}', this.value)"
-                  class="bg-black border border-neutral-700 text-xs px-3 py-1.5 text-emerald-300">
-                  <option value="1" ${currentStage === 1 ? 'selected' : ''}>Stage 01: Measurement</option>
-                  <option value="2" ${currentStage === 2 ? 'selected' : ''}>Stage 02: 3D Design</option>
-                  <option value="3" ${currentStage === 3 ? 'selected' : ''}>Stage 03: Carpentry</option>
-                  <option value="4" ${currentStage === 4 ? 'selected' : ''}>Stage 04: Finishing</option>
-                  <option value="5" ${currentStage === 5 ? 'selected' : ''}>Stage 05: Handover</option>
-                </select>
-                <button onclick="deleteLead('${lead.id}')" class="text-xs text-red-400 hover:underline px-2">Delete</button>
-              </div>
-            </div>
+                const card = createEl('div', `bg-[#121215] border ${isOverdue ? 'border-amber-500/70' : 'border-neutral-800'} p-6`);
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-6 text-sm mb-4">
-              <div>
-                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Client Name</p>
-                <p class="text-base font-medium text-white mt-1">${lead.name}</p>
-              </div>
-              <div>
-                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Phone Number</p>
-                <a href="tel:${lead.phone}" class="text-base font-medium text-emerald-400 hover:underline mt-1 block">${lead.phone}</a>
-              </div>
-              <div>
-                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Site Location</p>
-                <p class="text-sm font-medium text-white mt-1">${locationText}</p>
-              </div>
-              <div>
-                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Space Type</p>
-                <p class="text-sm font-medium text-white mt-1">${lead.spaceType}</p>
-              </div>
-              <div>
-                <p class="text-[10px] uppercase tracking-widest text-neutral-500">Estimated Budget</p>
-                <p class="text-base font-semibold text-[#C6A87C] mt-1">${lead.budget}</p>
-              </div>
-            </div>
+                // Header Row
+                const header = createEl('div', 'flex flex-col md:flex-row md:items-center justify-between border-b border-neutral-800 pb-4 mb-4 gap-3');
+                const metaGroup = createEl('div', 'flex flex-wrap items-center gap-2');
+                metaGroup.appendChild(createEl('span', 'text-xs font-mono text-[#C6A87C] mr-1', lead.id));
+                metaGroup.appendChild(createEl('span', 'text-xs text-neutral-400', `Received: ${dateFormatted}`));
+                metaGroup.appendChild(createEl(
+                    'span',
+                    lead.hasTrackingToken
+                        ? 'px-2 py-0.5 bg-emerald-950/50 border border-emerald-500/30 text-emerald-300 text-[10px] uppercase tracking-wider'
+                        : 'px-2 py-0.5 bg-neutral-900 border border-neutral-700 text-neutral-400 text-[10px] uppercase tracking-wider',
+                    lead.hasTrackingToken ? 'Tracker Active' : 'No Tracker Link'
+                ));
+                if (isOverdue) {
+                    metaGroup.appendChild(createEl(
+                        'span',
+                        'px-2 py-0.5 bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] uppercase tracking-wider font-semibold',
+                        '⚠️ Follow-Up Due (>24h)'
+                    ));
+                }
 
-            ${lead.notes ? `
-              <div class="mb-4 px-4 py-2.5 bg-black/60 border border-neutral-800/80 text-xs text-neutral-300">
-                <span class="uppercase tracking-widest text-[10px] text-neutral-500 mr-2">Scope &amp; Notes:</span>${lead.notes}
-              </div>
-            ` : ''}
+                const controlsGroup = createEl('div', 'flex flex-wrap items-center gap-3');
 
-            <div class="flex flex-wrap gap-3 pt-3 border-t border-neutral-800">
-              <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer"
-                 class="px-4 py-2 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-xs uppercase tracking-wider hover:bg-emerald-700/50">
-                WhatsApp Client Now
-              </a>
-              <button type="button" onclick="printClientQuotationPDFById('${lead.id}')"
-                 class="px-4 py-2 bg-[#C6A87C] text-black text-xs uppercase tracking-wider font-semibold hover:opacity-90">
-                Print / PDF Quote
-              </button>
-              <a href="/track?id=${lead.id}" target="_blank" rel="noopener noreferrer"
-                 class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs uppercase tracking-wider hover:border-[#C6A87C]">
-                Client Tracker
-              </a>
-              <label class="px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs uppercase tracking-wider hover:border-[#C6A87C] cursor-pointer">
-                + Progress Photo
-                <input type="file" accept="image/*" class="hidden" onchange="uploadProgressPhoto('${lead.id}', event)" />
-              </label>
-              ${lead.floorPlanData ? `
-                <a href="${lead.floorPlanData}" download="${lead.floorPlanName || lead.id + '-floorplan'}"
-                   class="px-4 py-2 bg-amber-900/30 border border-amber-500/40 text-amber-200 text-xs uppercase tracking-wider hover:bg-amber-900/50">
-                  Floor Plan (${lead.floorPlanName || 'File'})
-                </a>
-              ` : ''}
-              <a href="tel:${lead.phone}"
-                 class="px-4 py-2 bg-neutral-800 text-neutral-200 text-xs uppercase tracking-wider hover:bg-neutral-700">
-                Call ${lead.phone}
-              </a>
-            </div>
-          </div>
-        `;
-            }).join('');
+                const statusSelect = createEl('select', 'bg-black border border-neutral-700 text-xs px-3 py-1.5 text-[#C6A87C]');
+                STATUS_OPTIONS.forEach(optVal => {
+                    const opt = createEl('option', '', `Status: ${optVal}`);
+                    opt.value = optVal;
+                    if (lead.status === optVal) opt.selected = true;
+                    statusSelect.appendChild(opt);
+                });
+                statusSelect.addEventListener('change', () => updateStatus(lead.id, statusSelect.value));
+
+                const stageSelect = createEl('select', 'bg-black border border-neutral-700 text-xs px-3 py-1.5 text-emerald-300');
+                STAGE_OPTIONS.forEach(st => {
+                    const opt = createEl('option', '', st.label);
+                    opt.value = st.val;
+                    if (String(currentStage) === st.val) opt.selected = true;
+                    stageSelect.appendChild(opt);
+                });
+                stageSelect.addEventListener('change', () => updateMilestone(lead.id, stageSelect.value));
+
+                const deleteBtn = createEl('button', 'text-xs text-red-400 hover:underline px-2', 'Delete');
+                deleteBtn.type = 'button';
+                deleteBtn.addEventListener('click', () => deleteLead(lead.id));
+
+                controlsGroup.appendChild(statusSelect);
+                controlsGroup.appendChild(stageSelect);
+                controlsGroup.appendChild(deleteBtn);
+                header.appendChild(metaGroup);
+                header.appendChild(controlsGroup);
+                card.appendChild(header);
+
+                // Details Grid
+                const grid = createEl('div', 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-6 text-sm mb-4');
+
+                const nameCol = createEl('div');
+                nameCol.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Client Name'));
+                nameCol.appendChild(createEl('p', 'text-base font-medium text-white mt-1', lead.name || '—'));
+
+                const phoneCol = createEl('div');
+                phoneCol.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Phone Number'));
+                const safeTel = sanitizeTelHref(lead.phone);
+                if (safeTel) {
+                    const phoneLink = createEl('a', 'text-base font-medium text-emerald-400 hover:underline mt-1 block', lead.phone);
+                    phoneLink.href = safeTel;
+                    phoneCol.appendChild(phoneLink);
+                } else {
+                    phoneCol.appendChild(createEl('p', 'text-base font-medium text-emerald-400 mt-1', lead.phone || '—'));
+                }
+
+                const locCol = createEl('div');
+                locCol.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Site Location'));
+                locCol.appendChild(createEl('p', 'text-sm font-medium text-white mt-1', locationText));
+
+                const spaceCol = createEl('div');
+                spaceCol.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Space Type'));
+                spaceCol.appendChild(createEl('p', 'text-sm font-medium text-white mt-1', lead.spaceType || '—'));
+
+                const budgetCol = createEl('div');
+                budgetCol.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Estimated Budget'));
+                budgetCol.appendChild(createEl('p', 'text-base font-semibold text-[#C6A87C] mt-1', lead.budget || '—'));
+
+                grid.appendChild(nameCol);
+                grid.appendChild(phoneCol);
+                grid.appendChild(locCol);
+                grid.appendChild(spaceCol);
+                grid.appendChild(budgetCol);
+                card.appendChild(grid);
+
+                // Scope & Notes
+                if (lead.notes) {
+                    const notesBox = createEl('div', 'mb-4 px-4 py-2.5 bg-black/60 border border-neutral-800/80 text-xs text-neutral-300');
+                    notesBox.appendChild(createEl('span', 'uppercase tracking-widest text-[10px] text-neutral-500 mr-2', 'Scope & Notes:'));
+                    notesBox.appendChild(document.createTextNode(String(lead.notes)));
+                    card.appendChild(notesBox);
+                }
+
+                // Actions Bar
+                const actions = createEl('div', 'flex flex-wrap gap-3 pt-3 border-t border-neutral-800');
+
+                if (cleanPhone) {
+                    const waLink = createEl('a', 'px-4 py-2 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-xs uppercase tracking-wider hover:bg-emerald-700/50', 'WhatsApp Client Now');
+                    waLink.href = `https://wa.me/${cleanPhone}?text=${waMsg}`;
+                    waLink.target = '_blank';
+                    waLink.rel = 'noopener noreferrer';
+                    actions.appendChild(waLink);
+                }
+
+                const pdfBtn = createEl('button', 'px-4 py-2 bg-[#C6A87C] text-black text-xs uppercase tracking-wider font-semibold hover:opacity-90', 'Print / PDF Quote');
+                pdfBtn.type = 'button';
+                pdfBtn.addEventListener('click', () => printClientQuotationPDFById(lead.id));
+                actions.appendChild(pdfBtn);
+
+                const trackerBtn = createEl(
+                    'button',
+                    'px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs uppercase tracking-wider hover:border-[#C6A87C]',
+                    lead.hasTrackingToken ? 'Reissue Tracker Link' : 'Issue Tracker Link'
+                );
+                trackerBtn.type = 'button';
+                trackerBtn.addEventListener('click', () => reissueTrackerLink(lead.id));
+                actions.appendChild(trackerBtn);
+
+                const uploadLabel = createEl('label', 'px-4 py-2 bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs uppercase tracking-wider hover:border-[#C6A87C] cursor-pointer');
+                uploadLabel.appendChild(document.createTextNode('+ Progress Photo'));
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.accept = 'image/*';
+                fileInput.className = 'hidden';
+                fileInput.addEventListener('change', (event) => uploadProgressPhoto(lead.id, event));
+                uploadLabel.appendChild(fileInput);
+                actions.appendChild(uploadLabel);
+
+                if (lead.floorPlanData) {
+                    const safeFloorUrl = sanitizeFloorPlanUrl(lead.floorPlanData);
+                    if (safeFloorUrl) {
+                        const fpLink = createEl(
+                            'a',
+                            'px-4 py-2 bg-amber-900/30 border border-amber-500/40 text-amber-200 text-xs uppercase tracking-wider hover:bg-amber-900/50',
+                            `Floor Plan (${lead.floorPlanName || 'File'})`
+                        );
+                        fpLink.href = safeFloorUrl;
+                        fpLink.download = sanitizeDownloadName(lead.floorPlanName, `${lead.id}-floorplan`);
+                        actions.appendChild(fpLink);
+                    } else {
+                        actions.appendChild(
+                            createEl('span', 'px-4 py-2 bg-red-950/40 border border-red-500/40 text-red-300 text-xs uppercase tracking-wider', 'Blocked Unsafe Floor Plan')
+                        );
+                    }
+                }
+
+                if (safeTel) {
+                    const callLink = createEl('a', 'px-4 py-2 bg-neutral-800 text-neutral-200 text-xs uppercase tracking-wider hover:bg-neutral-700', `Call ${lead.phone}`);
+                    callLink.href = safeTel;
+                    actions.appendChild(callLink);
+                }
+
+                card.appendChild(actions);
+                container.appendChild(card);
+            });
         }
 
         function exportCSV() {
             if (!allLeads.length) return alert('No leads to export.');
             const headers = ['ID', 'Date', 'Status', 'Name', 'Phone', 'Location', 'SpaceType', 'Budget', 'Notes'];
             const rows = allLeads.map(l => [
-                l.id,
-                l.submittedAt,
-                l.status,
-                `"${(l.name || '').replace(/"/g, '""')}"`,
-                `"${(l.phone || '').replace(/"/g, '""')}"`,
-                `"${(l.location || 'Anantapur').replace(/"/g, '""')}"`,
-                `"${(l.spaceType || '').replace(/"/g, '""')}"`,
-                `"${(l.budget || '').replace(/"/g, '""')}"`,
-                `"${(l.notes || '').replace(/"/g, '""')}"`
+                sanitizeCsvCell(l.id || ''),
+                sanitizeCsvCell(l.submittedAt || ''),
+                sanitizeCsvCell(l.status || ''),
+                sanitizeCsvCell(l.name || ''),
+                sanitizeCsvCell(l.phone || ''),
+                sanitizeCsvCell(l.location || 'Anantapur'),
+                sanitizeCsvCell(l.spaceType || ''),
+                sanitizeCsvCell(l.budget || ''),
+                sanitizeCsvCell(l.notes || '')
             ]);
             const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv' });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             a.download = 'crown-and-crest-quotations.csv';
@@ -420,70 +911,73 @@
         let allClients = [];
 
         async function fetchClients() {
-            if (!adminToken) return;
-            const res = await fetch('/api/admin/clients', {
-                headers: adminAuthHeaders()
-            });
-            if (res.ok) {
-                const data = await res.json();
-                allClients = data.clients || [];
-                renderClients();
+            if (!isAdminAuthenticated) return;
+            const result = await adminFetchJson('/api/admin/clients');
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load client accounts.', 'error');
+                return;
             }
+            allClients = result.data.clients || [];
+            renderClients();
         }
 
         function renderClients() {
             const container = document.getElementById('clientsContainer');
             document.getElementById('statClients').textContent = `${allClients.length} Registered Accounts`;
+            container.replaceChildren();
 
             if (!allClients.length) {
-                container.innerHTML = `<div class="p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2">No client accounts registered yet.</div>`;
+                container.appendChild(
+                    createEl('div', 'p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2', 'No client accounts registered yet.')
+                );
                 return;
             }
 
-            container.innerHTML = allClients.map(client => {
+            allClients.forEach(client => {
                 const joined = client.createdAt
                     ? new Date(client.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
                     : '—';
                 const cleanPhone = formatWhatsAppPhone(client.phone);
+                const safeTel = sanitizeTelHref(client.phone);
                 const waMsg = encodeURIComponent(
-                    `Hello ${client.name}, this is Crown & Crest Interiors. We received your account and detailed quotation request.`
+                    `Hello ${client.name || 'Client'}, this is Crown & Crest Interiors. We received your account and detailed quotation request.`
                 );
 
-                return `
-                    <div class="bg-[#121215] border border-neutral-800 p-5 flex flex-col justify-between gap-4">
-                        <div>
-                            <div class="flex items-center justify-between gap-2 mb-2">
-                                <p class="text-base font-medium text-white">${client.name}</p>
-                                <span class="text-[11px] text-neutral-400">${joined}</span>
-                            </div>
-                            <p class="text-xs text-neutral-300">${client.email}</p>
-                            <p class="text-xs text-emerald-400 mt-1">${client.phone || 'No phone provided'}</p>
-                        </div>
-                        <div class="flex flex-wrap gap-2 pt-3 border-t border-neutral-800">
-                            <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer"
-                               class="px-3.5 py-1.5 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-[11px] uppercase tracking-wider hover:bg-emerald-700/50">
-                                WhatsApp Client
-                            </a>
-                            ${client.phone ? `<a href="tel:${client.phone}" class="px-3.5 py-1.5 bg-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider hover:bg-neutral-700">Call</a>` : ''}
-                        </div>
-                    </div>
-                `;
-            }).join('');
+                const card = createEl('div', 'bg-[#121215] border border-neutral-800 p-5 flex flex-col justify-between gap-4');
+                const top = createEl('div');
+                const row = createEl('div', 'flex items-center justify-between gap-2 mb-2');
+                row.appendChild(createEl('p', 'text-base font-medium text-white', client.name || 'Client'));
+                row.appendChild(createEl('span', 'text-[11px] text-neutral-400', joined));
+                top.appendChild(row);
+                top.appendChild(createEl('p', 'text-xs text-neutral-300', client.email || ''));
+                top.appendChild(createEl('p', 'text-xs text-emerald-400 mt-1', client.phone || 'No phone provided'));
+
+                const actions = createEl('div', 'flex flex-wrap gap-2 pt-3 border-t border-neutral-800');
+                if (cleanPhone) {
+                    const waLink = createEl('a', 'px-3.5 py-1.5 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-[11px] uppercase tracking-wider hover:bg-emerald-700/50', 'WhatsApp Client');
+                    waLink.href = `https://wa.me/${cleanPhone}?text=${waMsg}`;
+                    waLink.target = '_blank';
+                    waLink.rel = 'noopener noreferrer';
+                    actions.appendChild(waLink);
+                }
+                if (safeTel) {
+                    const callLink = createEl('a', 'px-3.5 py-1.5 bg-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider hover:bg-neutral-700', 'Call');
+                    callLink.href = safeTel;
+                    actions.appendChild(callLink);
+                }
+
+                card.appendChild(top);
+                card.appendChild(actions);
+                container.appendChild(card);
+            });
         }
 
-        // Hook client loading into existing unlockAdmin() and fetchLeads()
-        const _baseUnlockAdmin = unlockAdmin;
-        unlockAdmin = async function () {
-            await _baseUnlockAdmin();
-            if (adminToken) {
-                await fetchClients();
-            }
-        };
-
+        // Hook client loading into fetchLeads() once (unlockAdmin calls fetchLeads())
         const _baseFetchLeads = fetchLeads;
         fetchLeads = async function () {
             await _baseFetchLeads();
-            if (adminToken) {
+            if (isAdminAuthenticated) {
                 await fetchClients();
             }
         };
@@ -494,91 +988,104 @@
         let googleLoginLogs = [];
 
         async function fetchGoogleClientData() {
-            if (!adminToken) return;
-            const res = await fetch('/api/admin/google-clients', {
-                headers: adminAuthHeaders()
-            });
-            if (res.ok) {
-                const data = await res.json();
-                googleAccounts = data.accounts || [];
-                googleLoginLogs = data.logs || [];
-                renderGoogleAccounts();
-                renderLoginLogs();
+            if (!isAdminAuthenticated) return;
+            const result = await adminFetchJson('/api/admin/google-clients');
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load Google sign-in logs.', 'error');
+                return;
             }
+            googleAccounts = result.data.accounts || [];
+            googleLoginLogs = result.data.logs || [];
+            renderGoogleAccounts();
+            renderLoginLogs();
         }
 
         function renderGoogleAccounts() {
             const container = document.getElementById('googleAccountsContainer');
             document.getElementById('statGoogleAccounts').textContent = `${googleAccounts.length} Accounts`;
+            container.replaceChildren();
 
             if (!googleAccounts.length) {
-                container.innerHTML = `<div class="p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2">No Google client logins recorded yet.</div>`;
+                container.appendChild(
+                    createEl('div', 'p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2', 'No Google client logins recorded yet.')
+                );
                 return;
             }
 
-            container.innerHTML = googleAccounts.map(acc => {
+            googleAccounts.forEach(acc => {
                 const lastLogin = acc.lastLoginAt
                     ? new Date(acc.lastLoginAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
                     : '—';
-                return `
-                    <div class="bg-[#121215] border border-neutral-800 p-5 flex items-start justify-between gap-4">
-                        <div class="flex items-start gap-3 min-w-0">
-                            ${acc.picture
-                                ? `<img src="${acc.picture}" alt="${acc.name}" class="w-10 h-10 rounded-full border border-neutral-700 shrink-0 object-cover" />`
-                                : `<div class="w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 flex items-center justify-center text-xs text-[#C6A87C] shrink-0">${(acc.name || 'C').charAt(0).toUpperCase()}</div>`
-                            }
-                            <div class="min-w-0">
-                                <p class="text-sm font-medium text-white truncate">${acc.name}</p>
-                                <p class="text-xs text-neutral-300 truncate">${acc.email}</p>
-                                <p class="text-[11px] text-neutral-500 mt-1">Last login: ${lastLogin}</p>
-                            </div>
-                        </div>
-                        <span class="px-2.5 py-1 bg-neutral-900 border border-neutral-700 text-[11px] text-[#C6A87C] shrink-0">
-                            ${acc.loginCount || 1} ${(acc.loginCount || 1) === 1 ? 'Login' : 'Logins'}
-                        </span>
-                    </div>
-                `;
-            }).join('');
+                const card = createEl('div', 'bg-[#121215] border border-neutral-800 p-5 flex items-start justify-between gap-4');
+                const left = createEl('div', 'flex items-start gap-3 min-w-0');
+
+                const safeAvatar = sanitizeAvatarUrl(acc.picture);
+                if (safeAvatar) {
+                    const img = createEl('img', 'w-10 h-10 rounded-full border border-neutral-700 shrink-0 object-cover');
+                    img.src = safeAvatar;
+                    img.alt = acc.name || 'Client';
+                    img.referrerPolicy = 'no-referrer';
+                    left.appendChild(img);
+                } else {
+                    left.appendChild(
+                        createEl(
+                            'div',
+                            'w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 flex items-center justify-center text-xs text-[#C6A87C] shrink-0',
+                            String(acc.name || 'C').charAt(0).toUpperCase()
+                        )
+                    );
+                }
+
+                const info = createEl('div', 'min-w-0');
+                info.appendChild(createEl('p', 'text-sm font-medium text-white truncate', acc.name || 'Client'));
+                info.appendChild(createEl('p', 'text-xs text-neutral-300 truncate', acc.email || ''));
+                info.appendChild(createEl('p', 'text-[11px] text-neutral-500 mt-1', `Last login: ${lastLogin}`));
+                left.appendChild(info);
+
+                const count = Number(acc.loginCount) || 1;
+                const badge = createEl(
+                    'span',
+                    'px-2.5 py-1 bg-neutral-900 border border-neutral-700 text-[11px] text-[#C6A87C] shrink-0',
+                    `${count} ${count === 1 ? 'Login' : 'Logins'}`
+                );
+
+                card.appendChild(left);
+                card.appendChild(badge);
+                container.appendChild(card);
+            });
         }
 
         function renderLoginLogs() {
             const container = document.getElementById('loginLogsContainer');
             document.getElementById('statLoginLogs').textContent = `${googleLoginLogs.length} Recent Logins`;
+            container.replaceChildren();
 
             if (!googleLoginLogs.length) {
-                container.innerHTML = `<div class="p-6 text-center text-neutral-500 text-xs">No login events recorded yet.</div>`;
+                container.appendChild(
+                    createEl('div', 'p-6 text-center text-neutral-500 text-xs', 'No login events recorded yet.')
+                );
                 return;
             }
 
-            container.innerHTML = googleLoginLogs.map(log => {
+            googleLoginLogs.forEach(log => {
                 const ts = log.loggedInAt
                     ? new Date(log.loggedInAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
                     : '—';
-                return `
-                    <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                        <div>
-                            <span class="font-medium text-white">${log.name}</span>
-                            <span class="text-neutral-400 ml-2">${log.email}</span>
-                        </div>
-                        <span class="text-neutral-400 font-mono text-[11px]">${ts}</span>
-                    </div>
-                `;
-            }).join('');
+                const row = createEl('div', 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs');
+                const who = createEl('div');
+                who.appendChild(createEl('span', 'font-medium text-white', log.name || 'Client'));
+                who.appendChild(createEl('span', 'text-neutral-400 ml-2', log.email || ''));
+                row.appendChild(who);
+                row.appendChild(createEl('span', 'text-neutral-400 font-mono text-[11px]', ts));
+                container.appendChild(row);
+            });
         }
-
-        const _origUnlockAdmin = unlockAdmin;
-        unlockAdmin = async function () {
-            await _origUnlockAdmin();
-            if (adminToken) {
-                await fetchGoogleClientData();
-                await fetchSiteVisits();
-            }
-        };
 
         const _origFetchLeads = fetchLeads;
         fetchLeads = async function () {
             await _origFetchLeads();
-            if (adminToken) {
+            if (isAdminAuthenticated) {
                 await fetchGoogleClientData();
                 await fetchSiteVisits();
             }
@@ -587,54 +1094,65 @@
         let allSiteVisits = [];
 
         async function fetchSiteVisits() {
-            if (!adminToken) return;
-            const res = await fetch('/api/admin/site-visits', {
-                headers: adminAuthHeaders()
-            });
-            if (res.ok) {
-                const data = await res.json();
-                allSiteVisits = data.visits || [];
-                renderSiteVisits();
+            if (!isAdminAuthenticated) return;
+            const result = await adminFetchJson('/api/admin/site-visits');
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load site visits.', 'error');
+                return;
             }
+            allSiteVisits = result.data.visits || [];
+            renderSiteVisits();
         }
 
         function renderSiteVisits() {
             const container = document.getElementById('siteVisitsContainer');
             document.getElementById('statSiteVisits').textContent = `${allSiteVisits.length} Visits`;
+            container.replaceChildren();
 
             if (!allSiteVisits.length) {
-                container.innerHTML = `<div class="p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2">No site visits booked yet.</div>`;
+                container.appendChild(
+                    createEl('div', 'p-8 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-sm md:col-span-2', 'No site visits booked yet.')
+                );
                 return;
             }
 
-            container.innerHTML = allSiteVisits.map(v => {
+            allSiteVisits.forEach(v => {
                 const cleanPhone = formatWhatsAppPhone(v.phone);
+                const safeTel = sanitizeTelHref(v.phone);
                 const waMsg = encodeURIComponent(
-                    `Hello ${v.clientName}, this is Crown & Crest Interiors confirming your site visit (${v.id}) on ${v.preferredDate} (${v.preferredSlot}) at ${v.location || 'Anantapur'}.`
+                    `Hello ${v.clientName || 'Client'}, this is Crown & Crest Interiors confirming your site visit (${v.id}) on ${v.preferredDate} (${v.preferredSlot}) at ${v.location || 'Anantapur'}.`
                 );
-                return `
-                    <div class="bg-[#121215] border border-neutral-800 p-5 space-y-3">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-mono text-[#C6A87C]">${v.id}</span>
-                            <span class="text-[11px] text-emerald-400 uppercase tracking-wider">${v.status || 'Scheduled'}</span>
-                        </div>
-                        <div>
-                            <p class="text-base font-medium text-white">${v.clientName}</p>
-                            <p class="text-xs text-neutral-300 mt-0.5">${v.location || 'Anantapur'} • ${v.phone}</p>
-                            <p class="text-xs text-[#C6A87C] mt-1">${v.preferredDate} • ${v.preferredSlot}</p>
-                        </div>
-                        <div class="flex gap-2 pt-2 border-t border-neutral-800">
-                            <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer"
-                               class="px-3.5 py-1.5 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-[11px] uppercase tracking-wider hover:bg-emerald-700/50">
-                                Confirm on WhatsApp
-                            </a>
-                            <a href="tel:${v.phone}" class="px-3.5 py-1.5 bg-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider hover:bg-neutral-700">
-                                Call
-                            </a>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+
+                const card = createEl('div', 'bg-[#121215] border border-neutral-800 p-5 space-y-3');
+                const topRow = createEl('div', 'flex items-center justify-between gap-2');
+                topRow.appendChild(createEl('span', 'text-xs font-mono text-[#C6A87C]', v.id || '—'));
+                topRow.appendChild(createEl('span', 'text-[11px] text-emerald-400 uppercase tracking-wider', v.status || 'Scheduled'));
+
+                const details = createEl('div');
+                details.appendChild(createEl('p', 'text-base font-medium text-white', v.clientName || 'Client'));
+                details.appendChild(createEl('p', 'text-xs text-neutral-300 mt-0.5', `${v.location || 'Anantapur'} • ${v.phone || ''}`));
+                details.appendChild(createEl('p', 'text-xs text-[#C6A87C] mt-1', `${v.preferredDate || ''} • ${v.preferredSlot || ''}`));
+
+                const actions = createEl('div', 'flex gap-2 pt-2 border-t border-neutral-800');
+                if (cleanPhone) {
+                    const waLink = createEl('a', 'px-3.5 py-1.5 bg-emerald-700/30 border border-emerald-500/40 text-emerald-300 text-[11px] uppercase tracking-wider hover:bg-emerald-700/50', 'Confirm on WhatsApp');
+                    waLink.href = `https://wa.me/${cleanPhone}?text=${waMsg}`;
+                    waLink.target = '_blank';
+                    waLink.rel = 'noopener noreferrer';
+                    actions.appendChild(waLink);
+                }
+                if (safeTel) {
+                    const callLink = createEl('a', 'px-3.5 py-1.5 bg-neutral-800 text-neutral-200 text-[11px] uppercase tracking-wider hover:bg-neutral-700', 'Call');
+                    callLink.href = safeTel;
+                    actions.appendChild(callLink);
+                }
+
+                card.appendChild(topRow);
+                card.appendChild(details);
+                card.appendChild(actions);
+                container.appendChild(card);
+            });
         }
 
         function printClientQuotationPDFById(id) {
@@ -644,110 +1162,220 @@
 
         function printClientQuotationPDF(lead) {
             const win = window.open('', '_blank', 'width=850,height=950');
-            if (!win) {
+            if (!win || !win.document) {
                 alert('Please allow pop-ups to print or save the PDF quotation.');
                 return;
             }
+            const doc = win.document;
             const today = new Date().toLocaleDateString('en-IN', { dateStyle: 'long' });
-            win.document.write(`
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <title>Quotation ${lead.id} — Crown & Crest Interiors</title>
-                    <style>
-                        body { font-family: Arial, sans-serif; color: #171717; padding: 40px; max-width: 760px; margin: auto; line-height: 1.6; }
-                        .header { display: flex; justify-content: space-between; border-bottom: 2px solid #171717; padding-bottom: 18px; margin-bottom: 28px; }
-                        .brand { font-size: 22px; letter-spacing: 3px; font-weight: bold; }
-                        .sub { font-size: 10px; letter-spacing: 3px; color: #666; }
-                        table { width: 100%; border-collapse: collapse; margin: 24px 0; }
-                        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; font-size: 13px; }
-                        th { background: #f5f5f5; text-transform: uppercase; font-size: 11px; letter-spacing: 1px; }
-                        .milestones { background: #faf9f6; border: 1px solid #e5e0d5; padding: 16px; font-size: 12px; }
-                        @media print { .no-print { display: none; } }
-                    </style>
-                </head>
-                <body>
-                    <div class="no-print" style="margin-bottom:20px; text-align:right;">
-                        <button onclick="window.print()" style="padding:10px 18px; background:#171717; color:#fff; border:none; cursor:pointer;">Save as PDF / Print</button>
-                    </div>
-                    <div class="header">
-                        <div>
-                            <div class="brand">CROWN &amp; CREST</div>
-                            <div class="sub">INTERIORS &amp; ARCHITECTURE • ANANTAPUR</div>
-                        </div>
-                        <div style="text-align:right; font-size:12px;">
-                            <strong>Quotation Ref:</strong> ${lead.id}<br>
-                            <strong>Date:</strong> ${today}
-                        </div>
-                    </div>
-                    <p style="font-size:13px;">
-                        <strong>Prepared For:</strong> ${lead.name} (${lead.phone})<br>
-                        <strong>Site Location:</strong> ${lead.location || 'Anantapur, Andhra Pradesh'}
-                    </p>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Project Scope &amp; Package</th>
-                                <th>Indicative Investment (Before GST)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>
-                                    <strong>${lead.spaceType}</strong><br>
-                                    <span style="color:#555;">${lead.notes || 'Turnkey Interior Execution'}</span>
-                                </td>
-                                <td><strong>${lead.budget}</strong></td>
-                            </tr>
-                        </tbody>
-                    </table>
-                    <div class="milestones">
-                        <strong>Payment Milestones:</strong><br>
-                        • 30% Advance upon site measurement &amp; scope confirmation<br>
-                        • 30% Upon 2D/3D design lock &amp; material sign-off<br>
-                        • 30% Upon on-site carcass &amp; modular installation<br>
-                        • 10% Upon final quality inspection &amp; key handover
-                    </div>
-                    <p style="font-size:11px; color:#666; margin-top:24px;">
-                        Note: Final itemised pricing is confirmed after on-site laser measurement. GST applicable as per government norms.<br>
-                        Contact: +91 79811 03495 | Crownandcrestinteriors@gmail.com | crownandcrestinteriors.in
-                    </p>
-                </body>
-                </html>
-            `);
-            win.document.close();
+
+            const pEl = (tag, styleText, text) => {
+                const el = doc.createElement(tag);
+                if (styleText) el.style.cssText = styleText;
+                if (text !== undefined && text !== null) el.textContent = String(text);
+                return el;
+            };
+
+            doc.title = `Quotation ${lead.id || ''} — Crown & Crest Interiors`;
+
+            if (doc.head) {
+                doc.head.replaceChildren();
+                const style = doc.createElement('style');
+                style.textContent = [
+                    'body { font-family: Arial, sans-serif; color: #171717; padding: 40px; max-width: 760px; margin: auto; line-height: 1.6; }',
+                    '.header { display: flex; justify-content: space-between; border-bottom: 2px solid #171717; padding-bottom: 18px; margin-bottom: 28px; }',
+                    '.brand { font-size: 22px; letter-spacing: 3px; font-weight: bold; }',
+                    '.sub { font-size: 10px; letter-spacing: 3px; color: #666; }',
+                    'table { width: 100%; border-collapse: collapse; margin: 24px 0; }',
+                    'th, td { border: 1px solid #ddd; padding: 12px; text-align: left; font-size: 13px; }',
+                    'th { background: #f5f5f5; text-transform: uppercase; font-size: 11px; letter-spacing: 1px; }',
+                    '.milestones { background: #faf9f6; border: 1px solid #e5e0d5; padding: 16px; font-size: 12px; }',
+                    '@media print { .no-print { display: none; } }'
+                ].join('\n');
+                doc.head.appendChild(style);
+            }
+
+            doc.body.replaceChildren();
+
+            const printBar = pEl('div', 'margin-bottom:20px; text-align:right;');
+            printBar.className = 'no-print';
+            const printBtn = pEl('button', 'padding:10px 18px; background:#171717; color:#fff; border:none; cursor:pointer;', 'Save as PDF / Print');
+            printBtn.type = 'button';
+            printBtn.addEventListener('click', () => win.print());
+            printBar.appendChild(printBtn);
+            doc.body.appendChild(printBar);
+
+            const header = doc.createElement('div');
+            header.className = 'header';
+            const brandWrap = doc.createElement('div');
+            const brand = pEl('div', '', 'CROWN & CREST');
+            brand.className = 'brand';
+            const sub = pEl('div', '', 'INTERIORS & ARCHITECTURE • ANANTAPUR');
+            sub.className = 'sub';
+            brandWrap.appendChild(brand);
+            brandWrap.appendChild(sub);
+
+            const refWrap = pEl('div', 'text-align:right; font-size:12px;');
+            refWrap.appendChild(pEl('strong', '', 'Quotation Ref: '));
+            refWrap.appendChild(doc.createTextNode(String(lead.id || '—')));
+            refWrap.appendChild(doc.createElement('br'));
+            refWrap.appendChild(pEl('strong', '', 'Date: '));
+            refWrap.appendChild(doc.createTextNode(today));
+
+            header.appendChild(brandWrap);
+            header.appendChild(refWrap);
+            doc.body.appendChild(header);
+
+            const clientPara = pEl('p', 'font-size:13px;');
+            clientPara.appendChild(pEl('strong', '', 'Prepared For: '));
+            clientPara.appendChild(doc.createTextNode(`${lead.name || 'Client'} (${lead.phone || '—'})`));
+            clientPara.appendChild(doc.createElement('br'));
+            clientPara.appendChild(pEl('strong', '', 'Site Location: '));
+            clientPara.appendChild(doc.createTextNode(lead.location || 'Anantapur, Andhra Pradesh'));
+            doc.body.appendChild(clientPara);
+
+            const table = doc.createElement('table');
+            const thead = doc.createElement('thead');
+            const headRow = doc.createElement('tr');
+            headRow.appendChild(pEl('th', '', 'Project Scope & Package'));
+            headRow.appendChild(pEl('th', '', 'Indicative Investment (Before GST)'));
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+
+            const tbody = doc.createElement('tbody');
+            const bodyRow = doc.createElement('tr');
+            const scopeCell = doc.createElement('td');
+            scopeCell.appendChild(pEl('strong', '', lead.spaceType || 'Turnkey Interior Package'));
+            scopeCell.appendChild(doc.createElement('br'));
+            scopeCell.appendChild(pEl('span', 'color:#555;', lead.notes || 'Turnkey Interior Execution'));
+
+            const budgetCell = doc.createElement('td');
+            budgetCell.appendChild(pEl('strong', '', lead.budget || 'Upon Site Assessment'));
+
+            bodyRow.appendChild(scopeCell);
+            bodyRow.appendChild(budgetCell);
+            tbody.appendChild(bodyRow);
+            table.appendChild(tbody);
+            doc.body.appendChild(table);
+
+            const milestones = doc.createElement('div');
+            milestones.className = 'milestones';
+            milestones.appendChild(pEl('strong', '', 'Payment Milestones:'));
+            [
+                '• 30% Advance upon site measurement & scope confirmation',
+                '• 30% Upon 2D/3D design lock & material sign-off',
+                '• 30% Upon on-site carcass & modular installation',
+                '• 10% Upon final quality inspection & key handover'
+            ].forEach(line => {
+                milestones.appendChild(doc.createElement('br'));
+                milestones.appendChild(doc.createTextNode(line));
+            });
+            doc.body.appendChild(milestones);
+
+            const footerNote = pEl('p', 'font-size:11px; color:#666; margin-top:24px;');
+            footerNote.appendChild(doc.createTextNode('Note: Final itemised pricing is confirmed after on-site laser measurement. GST applicable as per government norms.'));
+            footerNote.appendChild(doc.createElement('br'));
+            footerNote.appendChild(doc.createTextNode('Contact: +91 79811 03495 | Crownandcrestinteriors@gmail.com | crownandcrestinteriors.in'));
+            doc.body.appendChild(footerNote);
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            if (adminToken) {
+        async function reconcileAdminSession({ loadDashboard = true, expiredMessage = 'Admin session ended or expired. Please sign in again.' } = {}) {
+            const wasAuthenticated = isAdminAuthenticated;
+            const sync = await syncAdminSessionState();
+            if (sync.ok && sync.authenticated) {
+                const dashboardHidden = document.getElementById('dashboardContent')?.classList.contains('hidden');
                 document.getElementById('loginModal').classList.add('hidden');
                 document.getElementById('dashboardContent').classList.remove('hidden');
-                fetchLeads();
+                if (loadDashboard || dashboardHidden || !wasAuthenticated) {
+                    await fetchLeads();
+                }
+            } else if (sync.ok && !sync.authenticated) {
+                const dashboardVisible = !document.getElementById('dashboardContent')?.classList.contains('hidden');
+                await clearAdminSessionUi(false, (wasAuthenticated || dashboardVisible) ? expiredMessage : '');
+            }
+        }
+
+        if (adminAuthChannel) {
+            adminAuthChannel.addEventListener('message', (event) => {
+                if (event.data?.scope === 'admin') {
+                    reconcileAdminSession({ loadDashboard: true });
+                }
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            sessionStorage.removeItem('cc_admin_token');
+            document.getElementById('closeTrackerBannerBtn')?.addEventListener('click', hideTrackerLinkBanner);
+            document.getElementById('copyTrackerBannerBtn')?.addEventListener('click', async () => {
+                const url = document.getElementById('trackerBannerUrlInput')?.value || '';
+                if (!url) return;
+                try {
+                    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                        await navigator.clipboard.writeText(url);
+                        showAdminNotice('Tracker link copied to clipboard.', 'success');
+                        return;
+                    }
+                } catch {}
+                const input = document.getElementById('trackerBannerUrlInput');
+                if (input) {
+                    input.select();
+                    showAdminNotice('Select and copy the tracker URL shown above.', 'success');
+                }
+            });
+            await reconcileAdminSession({ loadDashboard: true, expiredMessage: '' });
+        });
+
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                reconcileAdminSession({ loadDashboard: true });
+            }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastAdminSyncAt > 1500) {
+                reconcileAdminSession({ loadDashboard: false });
             }
         });
 
         async function updateMilestone(id, stage) {
-            await fetch(`/api/admin/inquiries/${id}/milestone`, {
+            const result = await adminFetchJson(`/api/admin/inquiries/${encodeURIComponent(id)}/milestone`, {
                 method: 'PATCH',
-                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ milestoneStage: Number(stage) })
             });
-            fetchLeads();
+            if (result.handled) {
+                if (!result.authCleared && allLeads.length) renderLeads();
+                return;
+            }
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not update project milestone.', 'error');
+                renderLeads();
+                return;
+            }
+            showAdminNotice(`Project ${id} milestone updated to Stage 0${Number(stage)}.`, 'success');
+            await fetchLeads();
         }
 
         function compressImageFile(file, maxWidth = 1400, quality = 0.78) {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
                 const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+                reader.onabort = () => reject(new Error('Image file reading was aborted.'));
                 reader.onload = () => {
                     const img = new Image();
+                    img.onerror = () => reject(new Error('Invalid or unsupported image file. Please choose JPG, PNG, or WEBP.'));
                     img.onload = () => {
-                        const scale = Math.min(1, maxWidth / img.width);
-                        const canvas = document.createElement('canvas');
-                        canvas.width = Math.round(img.width * scale);
-                        canvas.height = Math.round(img.height * scale);
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                        resolve(canvas.toDataURL('image/webp', quality));
+                        try {
+                            const scale = Math.min(1, maxWidth / img.width);
+                            const canvas = document.createElement('canvas');
+                            canvas.width = Math.round(img.width * scale);
+                            canvas.height = Math.round(img.height * scale);
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                            resolve(canvas.toDataURL('image/webp', quality));
+                        } catch {
+                            reject(new Error('Could not process the selected image file.'));
+                        }
                     };
                     img.src = reader.result;
                 };
@@ -756,94 +1384,142 @@
         }
 
         async function uploadProgressPhoto(id, event) {
-            const file = event.target.files?.[0];
+            const input = event.target;
+            const file = input?.files?.[0];
             if (!file) return;
-            const caption = prompt('Enter caption for this site progress photo:', 'Site Execution Update') || 'Site Execution Update';
-            const dataUrl = await compressImageFile(file);
-            const res = await fetch(`/api/admin/inquiries/${id}/milestone`, {
-                method: 'PATCH',
-                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ progressPhotoData: dataUrl, progressCaption: caption })
-            });
-            if (res.ok) {
-                alert('Progress photo uploaded to client tracker!');
-                fetchLeads();
+            try {
+                const caption = prompt('Enter caption for this site progress photo:', 'Site Execution Update') || 'Site Execution Update';
+                const dataUrl = await compressImageFile(file);
+                const result = await adminFetchJson(`/api/admin/inquiries/${encodeURIComponent(id)}/milestone`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ progressPhotoData: dataUrl, progressCaption: caption })
+                });
+                if (result.handled) return;
+                if (!result.res.ok) {
+                    showAdminNotice(result.data.error || 'Could not upload progress photo.', 'error');
+                    return;
+                }
+                showAdminNotice(`Progress photo uploaded to ${id} client tracker!`, 'success');
+                await fetchLeads();
+            } catch (err) {
+                showAdminNotice(err?.message || 'Could not upload progress photo.', 'error');
+            } finally {
+                if (input) input.value = '';
             }
         }
 
         let adminPortfolio = [];
 
         async function fetchAdminPortfolio() {
-            const res = await fetch('/api/portfolio');
-            if (res.ok) {
-                const data = await res.json();
+            try {
+                const res = await fetch('/api/portfolio', { credentials: 'same-origin' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showAdminNotice(data.error || 'Could not load portfolio showcase items.', 'error');
+                    return;
+                }
                 adminPortfolio = data.items || [];
                 renderAdminPortfolio();
+            } catch {
+                showAdminNotice('Network error while loading portfolio showcase items.', 'error');
             }
         }
 
         function renderAdminPortfolio() {
             const container = document.getElementById('adminPortfolioContainer');
+            container.replaceChildren();
             if (!adminPortfolio.length) {
-                container.innerHTML = `<div class="p-6 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-xs md:col-span-3">No custom portfolio items added yet.</div>`;
+                container.appendChild(
+                    createEl('div', 'p-6 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-xs md:col-span-3', 'No custom portfolio items added yet.')
+                );
                 return;
             }
-            container.innerHTML = adminPortfolio.map(item => `
-                <div class="bg-[#121215] border border-neutral-800 overflow-hidden flex flex-col justify-between">
-                    ${item.imageData ? `<img src="${item.imageData}" alt="${item.title}" class="w-full h-36 object-cover border-b border-neutral-800" />` : ''}
-                    <div class="p-4 space-y-2">
-                        <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#C6A87C]">
-                            <span>${item.category}</span>
-                            <button type="button" onclick="deletePortfolioItem('${item.id}')" class="text-red-400 hover:underline">Delete</button>
-                        </div>
-                        <p class="text-sm font-medium text-white">${item.title}</p>
-                        <p class="text-xs text-neutral-400">${item.description}</p>
-                    </div>
-                </div>
-            `).join('');
+            adminPortfolio.forEach(item => {
+                const card = createEl('div', 'bg-[#121215] border border-neutral-800 overflow-hidden flex flex-col justify-between');
+                const safeImg = sanitizeImageUrl(item.imageData);
+                if (safeImg) {
+                    const img = createEl('img', 'w-full h-36 object-cover border-b border-neutral-800');
+                    img.src = safeImg;
+                    img.alt = item.title || 'Portfolio Render';
+                    card.appendChild(img);
+                }
+
+                const body = createEl('div', 'p-4 space-y-2');
+                const topRow = createEl('div', 'flex items-center justify-between text-[10px] uppercase tracking-wider text-[#C6A87C]');
+                topRow.appendChild(createEl('span', '', item.category || 'living'));
+                const delBtn = createEl('button', 'text-red-400 hover:underline', 'Delete');
+                delBtn.type = 'button';
+                delBtn.addEventListener('click', () => deletePortfolioItem(item.id));
+                topRow.appendChild(delBtn);
+
+                body.appendChild(topRow);
+                body.appendChild(createEl('p', 'text-sm font-medium text-white', item.title || 'Untitled'));
+                body.appendChild(createEl('p', 'text-xs text-neutral-400', item.description || ''));
+                card.appendChild(body);
+                container.appendChild(card);
+            });
         }
 
         async function deletePortfolioItem(id) {
             if (!confirm('Remove this project from /projects?')) return;
-            await fetch(`/api/admin/portfolio/${id}`, {
-                method: 'DELETE',
-                headers: adminAuthHeaders()
+            const result = await adminFetchJson(`/api/admin/portfolio/${encodeURIComponent(id)}`, {
+                method: 'DELETE'
             });
-            fetchAdminPortfolio();
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not remove portfolio project.', 'error');
+                return;
+            }
+            showAdminNotice(`Portfolio item ${id} removed.`, 'success');
+            await fetchAdminPortfolio();
         }
 
         document.getElementById('portfolioForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const file = document.getElementById('portImageInput').files?.[0];
-            const imageData = file ? await compressImageFile(file) : '';
-            const res = await fetch('/api/admin/portfolio', {
-                method: 'POST',
-                headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({
-                    title: document.getElementById('portTitle').value.trim(),
-                    category: document.getElementById('portCategory').value,
-                    dimensions: document.getElementById('portDimensions').value.trim(),
-                    specs: document.getElementById('portSpecs').value.trim(),
-                    description: document.getElementById('portDesc').value.trim(),
-                    imageData
-                })
-            });
-            if (res.ok) {
+            const submitBtn = document.getElementById('portfolioSubmitBtn');
+            const origText = submitBtn ? submitBtn.textContent : 'Publish to /projects';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Publishing...';
+            }
+            try {
+                const file = document.getElementById('portImageInput').files?.[0];
+                const imageData = file ? await compressImageFile(file) : '';
+                const result = await adminFetchJson('/api/admin/portfolio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title: document.getElementById('portTitle').value.trim(),
+                        category: document.getElementById('portCategory').value,
+                        dimensions: document.getElementById('portDimensions').value.trim(),
+                        specs: document.getElementById('portSpecs').value.trim(),
+                        description: document.getElementById('portDesc').value.trim(),
+                        imageData
+                    })
+                });
+                if (result.handled) return;
+                if (!result.res.ok) {
+                    showAdminNotice(result.data.error || 'Could not save portfolio project.', 'error');
+                    return;
+                }
                 e.target.reset();
-                fetchAdminPortfolio();
+                showAdminNotice('Project published to /projects.', 'success');
+                await fetchAdminPortfolio();
+            } catch (err) {
+                showAdminNotice(err?.message || 'Could not publish portfolio project.', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = origText;
+                }
             }
         });
-
-        const _portUnlockAdmin = unlockAdmin;
-        unlockAdmin = async function () {
-            await _portUnlockAdmin();
-            if (adminToken) await fetchAdminPortfolio();
-        };
 
         const _portFetchLeads = fetchLeads;
         fetchLeads = async function () {
             await _portFetchLeads();
-            if (adminToken) await fetchAdminPortfolio();
+            if (isAdminAuthenticated) await fetchAdminPortfolio();
         };
     </script>
 </body>

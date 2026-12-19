@@ -228,7 +228,7 @@
                     </select>
                 </div>
                 <div class="flex items-end">
-                    <button type="button" onclick="bookSiteVisit()"
+                    <button type="button" id="bookVisitBtn" onclick="bookSiteVisit()"
                         class="w-full min-h-[44px] px-5 py-2.5 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-[0.18em] font-semibold hover:bg-[#43342D] transition">
                         Confirm Site Visit
                     </button>
@@ -284,10 +284,90 @@
         let lastApproxMin = 0;
         let lastApproxMax = 0;
         let loggedInClient = null;
+        let clientCsrfToken = '';
+        let clientSyncInFlight = null;
+        let lastClientSyncAt = 0;
 
-        function logoutClient() {
-            localStorage.removeItem('cc_google_client');
-            window.location.href = '/';
+        const authSyncChannel = typeof BroadcastChannel === 'function'
+            ? new BroadcastChannel('cc_auth_sync')
+            : null;
+
+        function broadcastClientAuthSync(action) {
+            try {
+                authSyncChannel?.postMessage({ scope: 'client', action, ts: Date.now() });
+            } catch {}
+        }
+
+        async function syncEstimateSession({ redirectOnUnauth = true, redirectNetworkFail = false } = {}) {
+            if (clientSyncInFlight) return clientSyncInFlight;
+            clientSyncInFlight = (async () => {
+                try {
+                    const authRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    const authData = await authRes.json().catch(() => ({}));
+                    if (authRes.ok && authData.authenticated && authData.client) {
+                        loggedInClient = authData.client;
+                        clientCsrfToken = authData.csrfToken || '';
+                        lastClientSyncAt = Date.now();
+                        return { ok: true, authenticated: true };
+                    }
+                    if (authRes.status === 401 || (authRes.ok && !authData.authenticated)) {
+                        loggedInClient = null;
+                        clientCsrfToken = '';
+                        document.getElementById('estimatorMain')?.classList.add('hidden');
+                        if (redirectOnUnauth) {
+                            window.location.replace('/#quote');
+                        }
+                        return { ok: true, authenticated: false };
+                    }
+                    return { ok: false, authenticated: Boolean(loggedInClient) };
+                } catch {
+                    if (redirectNetworkFail) {
+                        loggedInClient = null;
+                        clientCsrfToken = '';
+                        document.getElementById('estimatorMain')?.classList.add('hidden');
+                        window.location.replace('/#quote');
+                    }
+                    return { ok: false, authenticated: Boolean(loggedInClient) };
+                }
+            })();
+            try {
+                return await clientSyncInFlight;
+            } finally {
+                clientSyncInFlight = null;
+            }
+        }
+
+        async function logoutClient(retried = false) {
+            try {
+                const res = await fetch('/api/auth/logout', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-CSRF-Token': clientCsrfToken }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncEstimateSession({ redirectOnUnauth: false });
+                    if (sync.ok && !sync.authenticated) {
+                        broadcastClientAuthSync('logout');
+                        window.location.replace('/');
+                        return;
+                    }
+                    if (sync.ok && sync.authenticated && clientCsrfToken) {
+                        return logoutClient(true);
+                    }
+                }
+                if (res.ok && data.success) {
+                    loggedInClient = null;
+                    clientCsrfToken = '';
+                    localStorage.removeItem('cc_google_client');
+                    broadcastClientAuthSync('logout');
+                    window.location.replace('/');
+                    return;
+                }
+                alert(data.error || 'Could not log out right now. Please try again.');
+            } catch {
+                alert('Network error while logging out. Please try again.');
+            }
         }
 
         function selectCategory(catKey) {
@@ -326,23 +406,31 @@
         function renderWorkOptions() {
             const config = CATEGORY_CONFIG[activeCategory];
             const listEl = document.getElementById('workOptionsList');
+            listEl.replaceChildren();
 
-            listEl.innerHTML = config.works.map(w => {
+            config.works.forEach(w => {
                 const active = selectedWorkIds.has(w.id);
-                return `
-                    <button type="button" onclick="toggleWorkType('${w.id}')"
-                        class="text-left p-4 border transition flex items-start justify-between gap-3 ${
-                            active
-                                ? 'border-[#2C221E] bg-[#2C221E] text-[#F7F3EC]'
-                                : 'border-[#D8CEBE] bg-[#F7F3EC] text-[#2C221E] hover:border-[#2C221E]'
-                        }">
-                        <span class="text-sm font-medium ${active ? 'text-[#FFFCF7]' : 'text-[#2C221E]'}">${w.name}</span>
-                        <span class="text-xs uppercase tracking-wider shrink-0 ${active ? 'text-[#D8B982]' : 'text-[#8C6D3F]'}">
-                            ${active ? '✓ Selected' : '+ Select'}
-                        </span>
-                    </button>
-                `;
-            }).join('');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `text-left p-4 border transition flex items-start justify-between gap-3 ${
+                    active
+                        ? 'border-[#2C221E] bg-[#2C221E] text-[#F7F3EC]'
+                        : 'border-[#D8CEBE] bg-[#F7F3EC] text-[#2C221E] hover:border-[#2C221E]'
+                }`;
+                btn.addEventListener('click', () => toggleWorkType(w.id));
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = `text-sm font-medium ${active ? 'text-[#FFFCF7]' : 'text-[#2C221E]'}`;
+                nameSpan.textContent = w.name;
+
+                const statusSpan = document.createElement('span');
+                statusSpan.className = `text-xs uppercase tracking-wider shrink-0 ${active ? 'text-[#D8B982]' : 'text-[#8C6D3F]'}`;
+                statusSpan.textContent = active ? '✓ Selected' : '+ Select';
+
+                btn.appendChild(nameSpan);
+                btn.appendChild(statusSpan);
+                listEl.appendChild(btn);
+            });
         }
 
         function toggleWorkType(workId) {
@@ -440,7 +528,7 @@
             reader.readAsDataURL(file);
         }
 
-        async function sendExactQuotationRequest() {
+        async function sendExactQuotationRequest(retried = false) {
             if (!activeCategory || selectedWorkIds.size === 0) {
                 alert('Please choose a package and at least one work item first.');
                 return;
@@ -481,13 +569,36 @@
             try {
                 const res = await fetch('/api/quotations/exact-request', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': clientCsrfToken
+                    },
                     body: JSON.stringify(payload)
                 });
-                const result = await res.json();
+                if (res.status === 401) {
+                    loggedInClient = null;
+                    clientCsrfToken = '';
+                    document.getElementById('estimatorMain')?.classList.add('hidden');
+                    window.location.replace('/#quote');
+                    return;
+                }
+                const result = await res.json().catch(() => ({}));
+                if (res.status === 403 && !retried && result.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncEstimateSession({ redirectOnUnauth: true });
+                    if (sync.ok && sync.authenticated && clientCsrfToken) {
+                        return await sendExactQuotationRequest(true);
+                    }
+                    if (!sync.ok || sync.authenticated) {
+                        statusBox.classList.remove('hidden');
+                        statusBox.className = 'p-4 border border-red-300 bg-red-50 text-red-900 text-sm';
+                        statusBox.textContent = 'Could not verify your session to refresh the security token. Please reload the page and try again.';
+                    }
+                    return;
+                }
 
                 statusBox.classList.remove('hidden');
-                if (result.success) {
+                if (res.ok && result.success) {
                     const waText = encodeURIComponent(
                         `*EXACT QUOTATION REQUEST (${result.inquiryId})*\n` +
                         `Name: ${payload.clientName} (${payload.clientEmail})\n` +
@@ -501,15 +612,42 @@
                     const waUrl = `https://wa.me/917981103495?text=${waText}`;
 
                     statusBox.className = 'p-4 border border-emerald-300 bg-emerald-50 text-emerald-950 text-sm space-y-3';
-                    statusBox.innerHTML = `
-                        <div>
-                            <strong>Exact Quotation Request Sent!</strong> Reference ID: <strong>${result.inquiryId}</strong>.
-                        </div>
-                        <a href="${waUrl}" target="_blank" rel="noopener noreferrer"
-                           class="inline-block px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-widest font-medium">
-                            Open WhatsApp with Request &rarr;
-                        </a>
-                    `;
+                    statusBox.replaceChildren();
+
+                    const msgDiv = document.createElement('div');
+                    const sentStrong = document.createElement('strong');
+                    sentStrong.textContent = 'Exact Quotation Request Sent!';
+                    const refStrong = document.createElement('strong');
+                    refStrong.textContent = String(result.inquiryId || '');
+                    msgDiv.appendChild(sentStrong);
+                    msgDiv.appendChild(document.createTextNode(' Reference ID: '));
+                    msgDiv.appendChild(refStrong);
+                    msgDiv.appendChild(document.createTextNode('.'));
+                    statusBox.appendChild(msgDiv);
+
+                    const actionsRow = document.createElement('div');
+                    actionsRow.className = 'flex flex-wrap gap-2.5';
+
+                    const waLink = document.createElement('a');
+                    waLink.href = waUrl;
+                    waLink.target = '_blank';
+                    waLink.rel = 'noopener noreferrer';
+                    waLink.className = 'inline-block px-4 py-2 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-widest font-medium';
+                    waLink.textContent = 'Open WhatsApp with Request →';
+                    actionsRow.appendChild(waLink);
+
+                    const safeTrackingPath = String(result.trackingPath || '').trim();
+                    if (/^\/track\?id=CC-[A-Z0-9-]+#token=[A-Za-z0-9_-]{32,128}$/.test(safeTrackingPath)) {
+                        const trackLink = document.createElement('a');
+                        trackLink.href = safeTrackingPath;
+                        trackLink.target = '_blank';
+                        trackLink.rel = 'noopener noreferrer';
+                        trackLink.className = 'inline-block px-4 py-2 bg-[#FFFCF7] border border-[#2C221E] text-[#2C221E] text-xs uppercase tracking-widest font-medium';
+                        trackLink.textContent = 'Open Project Tracker →';
+                        actionsRow.appendChild(trackLink);
+                    }
+
+                    statusBox.appendChild(actionsRow);
                 } else {
                     statusBox.className = 'p-4 border border-red-300 bg-red-50 text-red-900 text-sm';
                     statusBox.textContent = result.error || 'Could not send request.';
@@ -524,14 +662,11 @@
             }
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            const rawUser = localStorage.getItem('cc_google_client');
-            if (!rawUser) {
-                window.location.href = '/#quote';
-                return;
-            }
+        window.addEventListener('DOMContentLoaded', async () => {
+            localStorage.removeItem('cc_google_client');
+            const sync = await syncEstimateSession({ redirectOnUnauth: true, redirectNetworkFail: true });
+            if (!sync.ok || !sync.authenticated) return;
 
-            loggedInClient = JSON.parse(rawUser);
             document.getElementById('estimatorMain').classList.remove('hidden');
             document.getElementById('clientInfoBadge').classList.remove('hidden');
             document.getElementById('clientNameDisplay').textContent = loggedInClient.name;
@@ -539,25 +674,50 @@
 
             const pendingRaw = sessionStorage.getItem('cc_pending_project_brief');
             if (pendingRaw) {
-                const brief = JSON.parse(pendingRaw);
-                if (brief.spaceType) document.getElementById('spaceTypeInput').value = brief.spaceType;
-                if (brief.sqFt) document.getElementById('sqFtInput').value = brief.sqFt;
-                if (brief.location) document.getElementById('locationInput').value = brief.location;
-                if (brief.phone) document.getElementById('exactPhoneInput').value = brief.phone;
-                if (brief.notes) document.getElementById('exactNotesInput').value = brief.notes;
-                selectCategory(brief.category && CATEGORY_CONFIG[brief.category] ? brief.category : 'mid');
-                sessionStorage.removeItem('cc_pending_project_brief');
+                try {
+                    const brief = JSON.parse(pendingRaw);
+                    if (brief.spaceType) document.getElementById('spaceTypeInput').value = brief.spaceType;
+                    if (brief.sqFt) document.getElementById('sqFtInput').value = brief.sqFt;
+                    if (brief.location) document.getElementById('locationInput').value = brief.location;
+                    if (brief.phone) document.getElementById('exactPhoneInput').value = brief.phone;
+                    if (brief.notes) document.getElementById('exactNotesInput').value = brief.notes;
+                    selectCategory(brief.category && CATEGORY_CONFIG[brief.category] ? brief.category : 'mid');
+                    sessionStorage.removeItem('cc_pending_project_brief');
+                } catch {
+                    selectCategory('mid');
+                }
             } else {
                 selectCategory('mid');
             }
         });
 
-        async function bookSiteVisit() {
+        if (authSyncChannel) {
+            authSyncChannel.addEventListener('message', (event) => {
+                if (event.data?.scope === 'client' && event.data?.action === 'logout') {
+                    syncEstimateSession({ redirectOnUnauth: true });
+                }
+            });
+        }
+
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                syncEstimateSession({ redirectOnUnauth: true });
+            }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastClientSyncAt > 1500) {
+                syncEstimateSession({ redirectOnUnauth: true });
+            }
+        });
+
+        async function bookSiteVisit(retried = false) {
             const preferredDate = document.getElementById('visitDateInput').value;
             const preferredSlot = document.getElementById('visitSlotInput').value;
             const phone = document.getElementById('exactPhoneInput')?.value.trim() || '';
             const location = document.getElementById('locationInput')?.value.trim() || 'Anantapur';
             const statusEl = document.getElementById('siteVisitStatus');
+            const btn = document.getElementById('bookVisitBtn');
 
             if (!preferredDate) {
                 alert('Please select a preferred date for your site visit.');
@@ -568,25 +728,71 @@
                 return;
             }
 
-            const res = await fetch('/api/site-visits', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    clientName: loggedInClient.name,
-                    phone,
-                    location,
-                    preferredDate,
-                    preferredSlot
-                })
-            });
-            const data = await res.json();
-            statusEl.classList.remove('hidden');
-            if (data.success) {
-                statusEl.className = 'p-3.5 border border-emerald-300 bg-emerald-50 text-emerald-950 text-xs';
-                statusEl.innerHTML = `<strong>Site Visit Booked!</strong> Reference: <strong>${data.visitId}</strong> for ${preferredDate} (${preferredSlot}).`;
-            } else {
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Scheduling...';
+            }
+
+            try {
+                const res = await fetch('/api/site-visits', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': clientCsrfToken
+                    },
+                    body: JSON.stringify({
+                        phone,
+                        location,
+                        preferredDate,
+                        preferredSlot
+                    })
+                });
+                if (res.status === 401) {
+                    loggedInClient = null;
+                    clientCsrfToken = '';
+                    document.getElementById('estimatorMain')?.classList.add('hidden');
+                    window.location.replace('/#quote');
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
+                    const sync = await syncEstimateSession({ redirectOnUnauth: true });
+                    if (sync.ok && sync.authenticated && clientCsrfToken) {
+                        return await bookSiteVisit(true);
+                    }
+                    if (!sync.ok || sync.authenticated) {
+                        statusEl.classList.remove('hidden');
+                        statusEl.className = 'p-3.5 border border-red-300 bg-red-50 text-red-900 text-xs';
+                        statusEl.textContent = 'Could not verify your session to refresh the security token. Please reload the page and try again.';
+                    }
+                    return;
+                }
+                statusEl.classList.remove('hidden');
+                if (res.ok && data.success) {
+                    statusEl.className = 'p-3.5 border border-emerald-300 bg-emerald-50 text-emerald-950 text-xs';
+                    statusEl.replaceChildren();
+                    const bookedStrong = document.createElement('strong');
+                    bookedStrong.textContent = 'Site Visit Booked!';
+                    const visitStrong = document.createElement('strong');
+                    visitStrong.textContent = String(data.visitId || '');
+                    statusEl.appendChild(bookedStrong);
+                    statusEl.appendChild(document.createTextNode(' Reference: '));
+                    statusEl.appendChild(visitStrong);
+                    statusEl.appendChild(document.createTextNode(` for ${preferredDate} (${preferredSlot}).`));
+                } else {
+                    statusEl.className = 'p-3.5 border border-red-300 bg-red-50 text-red-900 text-xs';
+                    statusEl.textContent = data.error || 'Could not schedule visit.';
+                }
+            } catch {
+                statusEl.classList.remove('hidden');
                 statusEl.className = 'p-3.5 border border-red-300 bg-red-50 text-red-900 text-xs';
-                statusEl.textContent = data.error || 'Could not schedule visit.';
+                statusEl.textContent = 'Network error while scheduling site visit. Please check your connection and try again.';
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Confirm Site Visit';
+                }
             }
         }
     </script>

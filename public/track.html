@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
     <title>Track Your Project | Crown &amp; Crest Interiors — Anantapur</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link
@@ -31,14 +32,6 @@
             border-radius: 0;
         }
     </style>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-2NZ9TF9W89"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-2NZ9TF9W89');
-    </script>
 </head>
 
 <body class="antialiased min-h-screen bg-[#F7F3EC] text-[#2C221E]">
@@ -67,15 +60,17 @@
                 <p class="text-[10px] sm:text-xs uppercase tracking-[0.28em] text-[#9A7B48] font-semibold mb-2">Client Portal • Anantapur</p>
                 <h1 class="font-serif-editorial text-3xl sm:text-5xl text-[#2C221E] font-normal">Track Your Home Progress</h1>
                 <p class="text-xs sm:text-sm text-[#6B5D54] mt-2">
-                    Enter your studio Reference ID (e.g., <strong>CC-123456</strong>) to view your live turnkey milestone and site photos.
+                    Open your private studio tracking link, or enter your Reference ID (e.g., <strong>CC-123456</strong>) and private access token below.
                 </p>
             </div>
 
-            <form id="trackForm" class="flex flex-col sm:flex-row gap-3">
-                <input type="text" id="projectCodeInput" required placeholder="Enter Project ID (e.g., CC-123456)"
-                    class="flex-1 min-h-[48px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-4 py-3 text-base sm:text-sm text-[#2C221E] uppercase tracking-wider outline-none" />
+            <form id="trackForm" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <input type="text" id="projectCodeInput" required placeholder="Project ID (e.g., CC-123456)"
+                    class="sm:col-span-4 min-h-[48px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-4 py-3 text-base sm:text-sm text-[#2C221E] uppercase tracking-wider outline-none" />
+                <input type="password" id="trackTokenInput" required autocomplete="off" placeholder="Private Access Token"
+                    class="sm:col-span-5 min-h-[48px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-4 py-3 text-base sm:text-sm text-[#2C221E] font-mono outline-none" />
                 <button type="submit"
-                    class="min-h-[48px] px-7 py-3 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition">
+                    class="sm:col-span-3 min-h-[48px] px-5 py-3 bg-[#2C221E] text-[#F7F3EC] text-xs uppercase tracking-[0.2em] font-semibold hover:bg-[#43342D] transition">
                     Check Status &rarr;
                 </button>
             </form>
@@ -118,61 +113,150 @@
             { num: 5, title: '05 Handover' }
         ];
 
-        async function lookupProject(code) {
+        function sanitizeImageUrl(url) {
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+                return raw;
+            }
+            if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) {
+                return raw;
+            }
+            return '';
+        }
+
+        function extractTokenFromLocation() {
+            const hash = String(window.location.hash || '').replace(/^#/, '');
+            const hashParams = new URLSearchParams(hash);
+            const hashToken = String(hashParams.get('token') || '').trim();
+            if (hashToken) return hashToken;
+
+            const searchParams = new URLSearchParams(window.location.search);
+            const queryToken = String(searchParams.get('token') || '').trim();
+            if (queryToken) {
+                searchParams.delete('token');
+                const nextSearch = searchParams.toString();
+                const cleanPath = `${window.location.pathname}${nextSearch ? '?' + nextSearch : ''}#token=${encodeURIComponent(queryToken)}`;
+                if (window.history && typeof window.history.replaceState === 'function') {
+                    window.history.replaceState(null, '', cleanPath);
+                }
+            }
+            return queryToken;
+        }
+
+        async function lookupProject(code, token) {
             const errEl = document.getElementById('trackError');
             const resEl = document.getElementById('trackResult');
+            const stepsContainer = document.getElementById('milestoneSteps');
+            const photosGrid = document.getElementById('progressPhotosGrid');
             errEl.classList.add('hidden');
             resEl.classList.add('hidden');
+            stepsContainer.replaceChildren();
+            photosGrid.replaceChildren();
+
+            const trimmedCode = String(code || '').trim().toUpperCase();
+            const trimmedToken = String(token || '').trim();
+            if (!trimmedCode || !trimmedToken) {
+                errEl.textContent = 'Both Project Reference ID and Private Access Token are required.';
+                errEl.classList.remove('hidden');
+                return;
+            }
 
             try {
-                const res = await fetch(`/api/track/${encodeURIComponent(code.trim().toUpperCase())}`);
+                const res = await fetch(`/api/track/${encodeURIComponent(trimmedCode)}`, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Tracking-Token': trimmedToken
+                    }
+                });
                 const data = await res.json();
                 if (!res.ok || !data.success) {
-                    errEl.textContent = data.error || 'Project ID not found.';
+                    errEl.textContent = data.error || 'Project link is invalid or expired.';
                     errEl.classList.remove('hidden');
                     return;
                 }
 
-                const p = data.project;
-                document.getElementById('resRefId').textContent = p.id;
-                document.getElementById('resClientName').textContent = p.name;
-                document.getElementById('resSpaceInfo').textContent = `${p.spaceType} • ${p.location || 'Anantapur'}`;
-                document.getElementById('resStatusBadge').textContent = `Status: ${p.status}`;
+                const p = data.project || {};
+                document.getElementById('resRefId').textContent = p.id || trimmedCode;
+                document.getElementById('resClientName').textContent = p.spaceType || 'Your Interior Project';
+                const submittedLabel = p.submittedAt
+                    ? `Received ${new Date(p.submittedAt).toLocaleDateString('en-IN')}`
+                    : '';
+                document.getElementById('resSpaceInfo').textContent = [p.location || 'Anantapur', submittedLabel].filter(Boolean).join(' • ');
+                document.getElementById('resStatusBadge').textContent = `Status: ${p.status || 'Active'}`;
 
                 const currentStage = Number(p.milestoneStage) || 1;
-                document.getElementById('milestoneSteps').innerHTML = STAGES.map(s => {
+                STAGES.forEach(s => {
                     const done = s.num < currentStage;
                     const active = s.num === currentStage;
-                    return `
-                        <div class="p-4 border transition ${
-                            active
-                                ? 'bg-[#2C221E] text-[#F7F3EC] border-[#2C221E]'
-                                : done
-                                    ? 'bg-[#EFE7DA] text-[#2C221E] border-[#9A7B48]'
-                                    : 'bg-[#F7F3EC] text-[#9C8E82] border-[#E2D9CB]'
-                        }">
-                            <p class="text-[10px] uppercase tracking-wider font-semibold ${active ? 'text-[#D8B982]' : done ? 'text-[#9A7B48]' : 'text-[#9C8E82]'}">
-                                ${active ? '● Current Stage' : done ? '✓ Completed' : 'Pending'}
-                            </p>
-                            <p class="text-xs font-medium mt-1">${s.title}</p>
-                        </div>
-                    `;
-                }).join('');
+                    const card = document.createElement('div');
+                    card.className = `p-4 border transition ${
+                        active
+                            ? 'bg-[#2C221E] text-[#F7F3EC] border-[#2C221E]'
+                            : done
+                                ? 'bg-[#EFE7DA] text-[#2C221E] border-[#9A7B48]'
+                                : 'bg-[#F7F3EC] text-[#9C8E82] border-[#E2D9CB]'
+                    }`;
 
-                const photosGrid = document.getElementById('progressPhotosGrid');
-                const photos = p.progressPhotos || [];
+                    const badge = document.createElement('p');
+                    badge.className = `text-[10px] uppercase tracking-wider font-semibold ${
+                        active ? 'text-[#D8B982]' : done ? 'text-[#9A7B48]' : 'text-[#9C8E82]'
+                    }`;
+                    badge.textContent = active ? '● Current Stage' : done ? '✓ Completed' : 'Pending';
+
+                    const title = document.createElement('p');
+                    title.className = 'text-xs font-medium mt-1';
+                    title.textContent = s.title;
+
+                    card.appendChild(badge);
+                    card.appendChild(title);
+                    stepsContainer.appendChild(card);
+                });
+
+                const photos = Array.isArray(p.progressPhotos) ? p.progressPhotos : [];
                 if (!photos.length) {
-                    photosGrid.innerHTML = `<div class="p-6 text-center bg-[#F7F3EC] border border-[#E2D9CB] text-xs text-[#6B5D54] sm:col-span-2">Site progress photos will appear here as execution begins.</div>`;
+                    const emptyBox = document.createElement('div');
+                    emptyBox.className = 'p-6 text-center bg-[#F7F3EC] border border-[#E2D9CB] text-xs text-[#6B5D54] sm:col-span-2';
+                    emptyBox.textContent = 'Site progress photos will appear here as execution begins.';
+                    photosGrid.appendChild(emptyBox);
                 } else {
-                    photosGrid.innerHTML = photos.slice().reverse().map(ph => `
-                        <div class="border border-[#E2D9CB] bg-[#F7F3EC] overflow-hidden">
-                            <img src="${ph.imageData}" alt="${ph.caption || 'Site Progress'}" class="w-full h-52 object-cover" />
-                            <div class="p-3 text-xs flex justify-between gap-2">
-                                <span class="font-medium text-[#2C221E]">${ph.caption || 'Site Update'}</span>
-                                <span class="text-[#6B5D54]">${new Date(ph.uploadedAt).toLocaleDateString('en-IN')}</span>
-                            </div>
-                        </div>
-                    `).join('');
+                    photos.slice().reverse().forEach(ph => {
+                        const safeSrc = sanitizeImageUrl(ph && ph.imageData);
+                        if (!safeSrc) return;
+
+                        const card = document.createElement('div');
+                        card.className = 'border border-[#E2D9CB] bg-[#F7F3EC] overflow-hidden';
+
+                        const img = document.createElement('img');
+                        img.src = safeSrc;
+                        img.alt = (ph && ph.caption) ? String(ph.caption) : 'Site Progress';
+                        img.className = 'w-full h-52 object-cover';
+
+                        const footer = document.createElement('div');
+                        footer.className = 'p-3 text-xs flex justify-between gap-2';
+
+                        const caption = document.createElement('span');
+                        caption.className = 'font-medium text-[#2C221E]';
+                        caption.textContent = (ph && ph.caption) ? String(ph.caption) : 'Site Update';
+
+                        const dateSpan = document.createElement('span');
+                        dateSpan.className = 'text-[#6B5D54]';
+                        dateSpan.textContent = ph && ph.uploadedAt ? new Date(ph.uploadedAt).toLocaleDateString('en-IN') : '';
+
+                        footer.appendChild(caption);
+                        footer.appendChild(dateSpan);
+                        card.appendChild(img);
+                        card.appendChild(footer);
+                        photosGrid.appendChild(card);
+                    });
+                    if (!photosGrid.children.length) {
+                        const emptyBox = document.createElement('div');
+                        emptyBox.className = 'p-6 text-center bg-[#F7F3EC] border border-[#E2D9CB] text-xs text-[#6B5D54] sm:col-span-2';
+                        emptyBox.textContent = 'Site progress photos will appear here as execution begins.';
+                        photosGrid.appendChild(emptyBox);
+                    }
                 }
 
                 resEl.classList.remove('hidden');
@@ -185,15 +269,22 @@
         document.getElementById('trackForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const code = document.getElementById('projectCodeInput').value.trim();
-            if (code) lookupProject(code);
+            const token = document.getElementById('trackTokenInput').value.trim();
+            lookupProject(code, token);
         });
 
         window.addEventListener('DOMContentLoaded', () => {
             const params = new URLSearchParams(window.location.search);
-            const id = params.get('id');
+            const id = String(params.get('id') || '').trim().toUpperCase();
+            const token = extractTokenFromLocation();
             if (id) {
                 document.getElementById('projectCodeInput').value = id;
-                lookupProject(id);
+            }
+            if (token) {
+                document.getElementById('trackTokenInput').value = token;
+            }
+            if (id && token) {
+                lookupProject(id, token);
             }
         });
     </script>
