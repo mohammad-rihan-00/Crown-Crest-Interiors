@@ -12,6 +12,10 @@ const { OAuth2Client } = require('google-auth-library');
 const { v2: cloudinary } = require('cloudinary');
 const path = require('path');
 const fs = require('fs');
+const { readAiConfig, toPublicAiStatus } = require('./services/ai/config');
+const { calculatePreliminaryEstimate, normalizeCategoryKey, normalizeSpaceType } = require('./services/ai/calculator');
+const { buildSystemPrompt, validateExtractedBrief, guardAssistantReply, stripControlText } = require('./services/ai/knowledge');
+const { generateAiTurn } = require('./services/ai/provider');
 
 // Load environment variables safely (staging loads .env.staging first when APP_ENV=staging)
 const RAW_APP_ENV = (process.env.APP_ENV || '').trim().toLowerCase();
@@ -240,10 +244,12 @@ const ANON_BINDING_COOKIE = 'cc_anon_id';
 const ADMIN_ANON_BINDING_COOKIE = 'cc_admin_anon_id';
 const CLIENT_CSRF_COOKIE = IS_PRODUCTION ? '__Host-cc_csrf' : 'cc_csrf';
 const ADMIN_CSRF_COOKIE = 'cc_admin_csrf';
+const CHAT_SESSION_COOKIE = IS_PRODUCTION ? '__Host-cc_chat_sid' : 'cc_chat_sid';
 const CLIENT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const CSRF_TOKEN_REGEX = /^([a-f0-9]{32})\.([a-f0-9]{64})$/;
 const ANON_ID_REGEX = /^[a-f0-9]{32}$/;
+const CHAT_TOKEN_REGEX = /^[a-f0-9]{32}$/;
 
 const CSRF_SECRET = crypto
     .createHmac('sha256', JWT_SECRET)
@@ -272,6 +278,10 @@ function clientCsrfCookieOpts(maxAge = CLIENT_SESSION_TTL_MS) {
 
 function adminCsrfCookieOpts(maxAge = ADMIN_SESSION_TTL_MS) {
     return { httpOnly: false, secure: IS_PRODUCTION, sameSite: 'strict', path: '/api/admin', maxAge };
+}
+
+function chatSessionCookieOpts(maxAge = CLIENT_SESSION_TTL_MS) {
+    return { httpOnly: true, secure: IS_PRODUCTION, sameSite: 'lax', path: '/', maxAge };
 }
 
 function clearCookieWithOpts(res, name, opts) {
@@ -497,7 +507,27 @@ const trackMediaLimiter = createRateLimiter({
     errorMessage: 'Too many site progress media requests. Please try again later.'
 });
 
+const chatSessionLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    limit: 20,
+    errorMessage: 'Too many chat session requests. Please try again shortly.'
+});
+
+const chatBurstLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    limit: 10,
+    errorMessage: 'You are sending messages too quickly. Please pause a moment or continue on WhatsApp.'
+});
+
+const chatHourlyLimiter = createRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    limit: 60,
+    errorMessage: 'Hourly chat message limit reached. Please use our Estimator page or WhatsApp studio.'
+});
+
 const ALLOWED_STATUSES = new Set(['New', 'Contacted', 'Quoted', 'Closed']);
+const ALLOWED_DRAFT_STATUSES = new Set(['PendingApproval', 'Approved', 'Rejected', 'Sent']);
+const ALLOWED_CHAT_CHANNELS = new Set(['web', 'whatsapp', 'instagram']);
 const ALLOWED_PORTFOLIO_CATEGORIES = new Set(['living', 'kitchen', 'bedroom', 'dining']);
 const ALLOWED_VISIT_SLOTS = new Set([
     'Morning (10:30 AM – 1:00 PM)',
@@ -514,6 +544,8 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_CHAR_REGEX = /^[+\d][\d\s\-().]{6,19}$/;
 const REFERENCE_ID_REGEX = /^CC-\d{6}$/;
 const PORTFOLIO_ID_REGEX = /^PR-\d{6}$/;
+const DRAFT_ID_REGEX = /^QD-\d{6}$/;
+const CHAT_SESSION_ID_REGEX = /^CS-[A-F0-9]{16}$/;
 const TRACKING_TOKEN_REGEX = /^[A-Za-z0-9_-]{32,128}$/;
 const TRACKING_HASH_REGEX = /^[a-f0-9]{64}$/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -1066,6 +1098,81 @@ const portfolioSchema = new mongoose.Schema({
 
 const PortfolioItem = mongoose.model('PortfolioItem', portfolioSchema);
 
+const chatSessionSchema = new mongoose.Schema({
+    sessionId: { type: String, required: true, unique: true },
+    channel: { type: String, enum: ['web', 'whatsapp', 'instagram'], default: 'web' },
+    authType: { type: String, enum: ['client', 'anon'], default: 'anon' },
+    clientUserId: { type: String, default: '' },
+    anonTokenHash: { type: String, default: '' },
+    turnCount: { type: Number, default: 0 },
+    draftCount: { type: Number, default: 0 },
+    capturedLead: {
+        name: { type: String, default: '' },
+        phone: { type: String, default: '' },
+        location: { type: String, default: '' },
+        spaceType: { type: String, default: '' },
+        sqFt: { type: Number, default: null },
+        categoryKey: { type: String, default: '' },
+        workIds: { type: [String], default: [] },
+        notes: { type: String, default: '' }
+    },
+    createdAt: { type: Date, default: Date.now },
+    lastMessageAt: { type: Date, default: Date.now }
+});
+
+const ChatSession = mongoose.model('ChatSession', chatSessionSchema);
+
+const chatMessageSchema = new mongoose.Schema({
+    sessionId: { type: String, required: true, index: true },
+    channel: { type: String, enum: ['web', 'whatsapp', 'instagram'], default: 'web' },
+    role: { type: String, enum: ['user', 'assistant', 'system'], required: true },
+    content: { type: String, required: true },
+    language: { type: String, default: 'en' },
+    providerMeta: {
+        provider: { type: String, default: '' },
+        model: { type: String, default: '' },
+        guarded: { type: Boolean, default: false }
+    },
+    createdAt: { type: Date, default: Date.now }
+});
+
+const ChatMessage = mongoose.model('ChatMessage', chatMessageSchema);
+
+const quotationDraftSchema = new mongoose.Schema({
+    draftId: { type: String, required: true, unique: true },
+    chatSessionId: { type: String, default: '', index: true },
+    linkedInquiryId: { type: String, default: '' },
+    channel: { type: String, enum: ['web', 'whatsapp', 'instagram'], default: 'web' },
+    clientName: { type: String, default: 'Prospective Client' },
+    phone: { type: String, default: '' },
+    location: { type: String, default: 'Anantapur' },
+    spaceType: { type: String, required: true },
+    sqFt: { type: Number, required: true },
+    categoryKey: { type: String, enum: ['budget', 'mid', 'premium'], required: true },
+    categoryLabel: { type: String, required: true },
+    workItems: { type: [String], default: [] },
+    indicativeMin: { type: Number, required: true },
+    indicativeMax: { type: Number, required: true },
+    timelineWindow: { type: String, required: true },
+    aiSummaryText: { type: String, default: '' },
+    approvedReplyText: { type: String, default: '' },
+    reviewNotes: { type: String, default: '' },
+    status: { type: String, enum: ['PendingApproval', 'Approved', 'Rejected', 'Sent'], default: 'PendingApproval' },
+    approvedBy: { type: String, default: '' },
+    reviewedAt: { type: Date, default: null },
+    createdAt: { type: Date, default: Date.now }
+});
+
+const QuotationDraft = mongoose.model('QuotationDraft', quotationDraftSchema);
+
+const aiDailyUsageSchema = new mongoose.Schema({
+    dateKey: { type: String, required: true, unique: true },
+    turnCount: { type: Number, default: 0 },
+    updatedAt: { type: Date, default: Date.now }
+});
+
+const AiDailyUsage = mongoose.model('AiDailyUsage', aiDailyUsageSchema);
+
 const userSchema = new mongoose.Schema({
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
@@ -1156,6 +1263,7 @@ app.get('/api/auth/me', (req, res) => {
 // Client Logout (requires Origin + CSRF bound to active/validly-signed expired sid or anon)
 app.post('/api/auth/logout', requireTrustedOrigin, requireSignedCsrf('client-logout'), (req, res) => {
     clearCookieWithOpts(res, CLIENT_SESSION_COOKIE, clientSessionCookieOpts());
+    clearCookieWithOpts(res, CHAT_SESSION_COOKIE, chatSessionCookieOpts());
     const newAnonId = crypto.randomBytes(16).toString('hex');
     res.cookie(ANON_BINDING_COOKIE, newAnonId, anonBindingCookieOpts());
     const csrfToken = issueSignedCsrfToken(newAnonId);
@@ -2383,6 +2491,565 @@ app.get('/api/admin/site-visits', requireAdminAuth, async (req, res) => {
         res.json({ success: true, visits });
     } catch (err) {
         res.status(500).json({ success: false, error: 'Database error' });
+    }
+});
+
+// =====================================================================
+// PHASE 2 STAGE 1: AI Chatbot Foundation & Owner-Approval Draft Queue
+// =====================================================================
+const AI_FALLBACK_LINKS = Object.freeze({
+    quoteUrl: '/#quote',
+    estimatorUrl: '/estimate',
+    whatsappUrl: 'https://wa.me/917981103495'
+});
+
+function buildDefaultDraftReplyText(draft) {
+    const minStr = Number(draft.indicativeMin || 0).toLocaleString('en-IN');
+    const maxStr = Number(draft.indicativeMax || 0).toLocaleString('en-IN');
+    return `Hello ${draft.clientName || 'Client'}, thank you for contacting Crown & Crest Interiors! Based on your ${draft.spaceType} (${draft.sqFt} sq.ft) in the ${draft.categoryLabel} package, your studio-reviewed indicative pre-GST estimate is ₹${minStr} – ₹${maxStr} (${draft.timelineWindow}). Final itemised pricing will be locked after a free laser site measurement in ${draft.location || 'Anantapur'}.`;
+}
+
+function toPublicChatSession(session, config) {
+    const maxTurns = config?.sessionMaxTurns || 20;
+    const turns = Number(session.turnCount) || 0;
+    return {
+        sessionId: session.sessionId,
+        channel: session.channel || 'web',
+        authType: session.authType,
+        turnCount: turns,
+        remainingTurns: Math.max(0, maxTurns - turns),
+        capturedLead: {
+            name: session.capturedLead?.name || '',
+            phone: session.capturedLead?.phone || '',
+            location: session.capturedLead?.location || '',
+            spaceType: session.capturedLead?.spaceType || '',
+            sqFt: session.capturedLead?.sqFt || null,
+            categoryKey: session.capturedLead?.categoryKey || '',
+            workIds: Array.isArray(session.capturedLead?.workIds) ? session.capturedLead.workIds : [],
+            notes: session.capturedLead?.notes || ''
+        }
+    };
+}
+
+function toPublicQuotationDraft(doc) {
+    const d = doc && typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+    delete d.__v;
+    return {
+        draftId: d.draftId,
+        chatSessionId: d.chatSessionId || '',
+        linkedInquiryId: d.linkedInquiryId || '',
+        channel: d.channel || 'web',
+        clientName: d.clientName || 'Prospective Client',
+        phone: d.phone || '',
+        location: d.location || 'Anantapur',
+        spaceType: d.spaceType,
+        sqFt: d.sqFt,
+        categoryKey: d.categoryKey,
+        categoryLabel: d.categoryLabel,
+        workItems: Array.isArray(d.workItems) ? d.workItems : [],
+        indicativeMin: d.indicativeMin,
+        indicativeMax: d.indicativeMax,
+        timelineWindow: d.timelineWindow,
+        aiSummaryText: d.aiSummaryText || '',
+        approvedReplyText: d.approvedReplyText || '',
+        reviewNotes: d.reviewNotes || '',
+        status: d.status || 'PendingApproval',
+        approvedBy: d.approvedBy || '',
+        reviewedAt: d.reviewedAt || null,
+        createdAt: d.createdAt
+    };
+}
+
+function verifyAnonChatTokenHash(rawToken, expectedHashHex) {
+    if (!CHAT_TOKEN_REGEX.test(String(rawToken || '')) || !TRACKING_HASH_REGEX.test(String(expectedHashHex || ''))) {
+        return false;
+    }
+    const actualBuf = Buffer.from(hashTrackingToken(rawToken), 'hex');
+    const expectedBuf = Buffer.from(expectedHashHex, 'hex');
+    return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+async function resolveOrCreateChatSession(req, res, { createIfMissing = false, requestedSessionId = '' } = {}) {
+    const clientUser = verifyClientJwt(req.cookies?.[CLIENT_SESSION_COOKIE]);
+    const cleanRequestedId = String(requestedSessionId || '').trim().toUpperCase();
+
+    if (cleanRequestedId && !CHAT_SESSION_ID_REGEX.test(cleanRequestedId)) {
+        return { ok: false, status: 400, error: 'Invalid chat session ID format.' };
+    }
+
+    if (clientUser) {
+        if (cleanRequestedId) {
+            const existing = await ChatSession.findOne({ sessionId: cleanRequestedId });
+            if (!existing) {
+                return { ok: false, status: 404, error: 'Chat session not found.' };
+            }
+            if (existing.authType !== 'client' || existing.clientUserId !== clientUser.email) {
+                return { ok: false, status: 403, error: 'Access denied for this chat session.' };
+            }
+            return { ok: true, session: existing };
+        }
+        if (!createIfMissing) {
+            const latest = await ChatSession.findOne({ authType: 'client', clientUserId: clientUser.email }).sort({ lastMessageAt: -1 });
+            if (!latest) return { ok: false, status: 404, error: 'No active chat session found.' };
+            return { ok: true, session: latest };
+        }
+        const session = await ChatSession.create({
+            sessionId: `CS-${crypto.randomBytes(8).toString('hex').toUpperCase()}`,
+            channel: 'web',
+            authType: 'client',
+            clientUserId: clientUser.email,
+            capturedLead: {
+                name: stripControlText(clientUser.name || '', { singleLine: true, maxLength: 80 }),
+                phone: stripControlText(clientUser.phone || '', { singleLine: true, maxLength: 20 }),
+                location: 'Anantapur'
+            }
+        });
+        return { ok: true, session };
+    }
+
+    let rawCookie = String(req.cookies?.[CHAT_SESSION_COOKIE] || '').trim();
+    const hasValidCookie = CHAT_TOKEN_REGEX.test(rawCookie);
+
+    if (!hasValidCookie) {
+        if (!createIfMissing) {
+            return { ok: false, status: 401, error: 'Active chat session cookie is required.' };
+        }
+        if (cleanRequestedId) {
+            return { ok: false, status: 403, error: 'Access denied for this chat session.' };
+        }
+        rawCookie = crypto.randomBytes(16).toString('hex');
+        res.cookie(CHAT_SESSION_COOKIE, rawCookie, chatSessionCookieOpts());
+    }
+
+    const tokenHash = hashTrackingToken(rawCookie);
+    if (cleanRequestedId) {
+        const existing = await ChatSession.findOne({ sessionId: cleanRequestedId });
+        if (!existing) {
+            return { ok: false, status: 404, error: 'Chat session not found.' };
+        }
+        if (existing.authType !== 'anon' || !verifyAnonChatTokenHash(rawCookie, existing.anonTokenHash)) {
+            return { ok: false, status: 403, error: 'Access denied for this chat session.' };
+        }
+        return { ok: true, session: existing };
+    }
+
+    if (!createIfMissing) {
+        const latest = await ChatSession.findOne({ authType: 'anon', anonTokenHash: tokenHash }).sort({ lastMessageAt: -1 });
+        if (!latest) return { ok: false, status: 404, error: 'No active chat session found.' };
+        return { ok: true, session: latest };
+    }
+
+    const session = await ChatSession.create({
+        sessionId: `CS-${crypto.randomBytes(8).toString('hex').toUpperCase()}`,
+        channel: 'web',
+        authType: 'anon',
+        anonTokenHash: tokenHash,
+        capturedLead: { location: 'Anantapur' }
+    });
+    return { ok: true, session };
+}
+
+async function reserveAiDailyTurnSlot(dailyMaxTurns) {
+    const safeDailyCap = Math.max(1, Math.trunc(Number(dailyMaxTurns) || 1));
+    const dateKey = new Date().toISOString().slice(0, 10);
+    await AiDailyUsage.updateOne(
+        { dateKey },
+        { $setOnInsert: { dateKey, turnCount: 0, updatedAt: new Date() } },
+        { upsert: true }
+    );
+    const updated = await AiDailyUsage.findOneAndUpdate(
+        { dateKey, turnCount: mongoose.trusted({ $lt: safeDailyCap }) },
+        { $inc: { turnCount: 1 }, $set: { updatedAt: new Date() } },
+        { new: true }
+    );
+    return updated ? { ok: true, dateKey, turnCount: updated.turnCount } : { ok: false, dateKey };
+}
+
+app.get('/api/chat/status', (req, res) => {
+    const config = readAiConfig();
+    res.json({ success: true, ai: toPublicAiStatus(config) });
+});
+
+app.post('/api/chat/session', chatSessionLimiter, requireTrustedOrigin, requireSignedCsrf('client-or-anon'), async (req, res) => {
+    try {
+        const config = readAiConfig();
+        const resolved = await resolveOrCreateChatSession(req, res, {
+            createIfMissing: true,
+            requestedSessionId: req.body?.sessionId || ''
+        });
+        if (!resolved.ok) {
+            return res.status(resolved.status).json({ success: false, error: resolved.error });
+        }
+        const history = await ChatMessage.find({ sessionId: resolved.session.sessionId })
+            .sort({ createdAt: 1 })
+            .limit(40)
+            .lean();
+        return res.json({
+            success: true,
+            ai: toPublicAiStatus(config),
+            fallback: AI_FALLBACK_LINKS,
+            session: toPublicChatSession(resolved.session, config),
+            messages: history.map(m => ({
+                role: m.role,
+                content: m.content,
+                language: m.language || 'en',
+                createdAt: m.createdAt
+            }))
+        });
+    } catch (err) {
+        console.error('[CHAT SESSION ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not initialize chat session.' });
+    }
+});
+
+app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTrustedOrigin, requireSignedCsrf('client-or-anon'), async (req, res) => {
+    try {
+        const config = readAiConfig();
+        if (!config.enabled || !config.configured) {
+            return res.status(503).json({
+                success: false,
+                code: 'AI_DISABLED',
+                fallback: AI_FALLBACK_LINKS,
+                error: 'AI concierge is currently paused. Use our instant estimator or WhatsApp studio.'
+            });
+        }
+
+        const msgCheck = readStringField(req.body?.message, {
+            required: true,
+            minLength: 1,
+            maxLength: config.maxMessageChars,
+            singleLine: false,
+            fieldName: 'Message'
+        });
+        if (!msgCheck.ok) {
+            return res.status(400).json({ success: false, error: msgCheck.error });
+        }
+
+        const resolved = await resolveOrCreateChatSession(req, res, {
+            createIfMissing: false,
+            requestedSessionId: req.body?.sessionId || ''
+        });
+        if (!resolved.ok) {
+            return res.status(resolved.status).json({ success: false, error: resolved.error });
+        }
+        const { session } = resolved;
+
+        if ((session.turnCount || 0) >= config.sessionMaxTurns) {
+            return res.status(429).json({
+                success: false,
+                code: 'AI_SESSION_CAP',
+                fallback: AI_FALLBACK_LINKS,
+                error: 'Session message limit reached. Continue with our Estimator page or WhatsApp studio.'
+            });
+        }
+
+        const dailySlot = await reserveAiDailyTurnSlot(config.dailyMaxTurns);
+        if (!dailySlot.ok) {
+            return res.status(429).json({
+                success: false,
+                code: 'AI_DAILY_CAP',
+                fallback: AI_FALLBACK_LINKS,
+                error: 'Daily AI concierge capacity reached. Please use our Estimator page or WhatsApp studio.'
+            });
+        }
+
+        const recentHistory = await ChatMessage.find({ sessionId: session.sessionId })
+            .sort({ createdAt: -1 })
+            .limit(12)
+            .lean();
+        const promptMessages = [
+            ...recentHistory.reverse().map(m => ({ role: m.role, content: m.content })),
+            { role: 'user', content: msgCheck.value }
+        ];
+
+        const aiResult = await generateAiTurn(config, {
+            systemPrompt: buildSystemPrompt(),
+            messages: promptMessages
+        });
+
+        const mergedBrief = validateExtractedBrief(aiResult.extractedBrief, session.capturedLead || {});
+        let computedEstimate = null;
+        if (mergedBrief.categoryKey && mergedBrief.sqFt) {
+            const calc = calculatePreliminaryEstimate({
+                categoryKey: mergedBrief.categoryKey,
+                spaceType: mergedBrief.spaceType || '2 BHK Flat',
+                sqFt: mergedBrief.sqFt,
+                workIds: mergedBrief.workIds
+            });
+            if (calc.ok) computedEstimate = calc.estimate;
+        }
+
+        const guarded = guardAssistantReply(aiResult.replyText, { estimate: computedEstimate });
+        if (guarded.guarded) {
+            console.warn(`[AI OUTPUT GUARD TRIGGERED] session=${session.sessionId}`);
+        }
+
+        await ChatMessage.create([
+            {
+                sessionId: session.sessionId,
+                channel: session.channel || 'web',
+                role: 'user',
+                content: msgCheck.value,
+                language: aiResult.language || 'en'
+            },
+            {
+                sessionId: session.sessionId,
+                channel: session.channel || 'web',
+                role: 'assistant',
+                content: guarded.replyText,
+                language: aiResult.language || 'en',
+                providerMeta: {
+                    provider: config.provider,
+                    model: config.model,
+                    guarded: guarded.guarded
+                }
+            }
+        ]);
+
+        let createdDraft = null;
+        const shouldCreateDraft = Boolean(
+            aiResult.readyForDraft &&
+            computedEstimate &&
+            (session.draftCount || 0) < 3
+        );
+        if (shouldCreateDraft) {
+            const draft = await QuotationDraft.create({
+                draftId: generateReferenceId('QD'),
+                chatSessionId: session.sessionId,
+                channel: session.channel || 'web',
+                clientName: mergedBrief.name || 'Prospective Client',
+                phone: mergedBrief.phone || '',
+                location: mergedBrief.location || 'Anantapur',
+                spaceType: computedEstimate.spaceType,
+                sqFt: computedEstimate.sqFt,
+                categoryKey: computedEstimate.categoryKey,
+                categoryLabel: computedEstimate.categoryLabel,
+                workItems: computedEstimate.selectedWorkNames,
+                indicativeMin: computedEstimate.approxMin,
+                indicativeMax: computedEstimate.approxMax,
+                timelineWindow: computedEstimate.timelineWindow,
+                aiSummaryText: guarded.replyText,
+                status: 'PendingApproval'
+            });
+            createdDraft = toPublicQuotationDraft(draft);
+        }
+
+        const updatedSession = await ChatSession.findOneAndUpdate(
+            { sessionId: session.sessionId },
+            {
+                $inc: { turnCount: 1, ...(createdDraft ? { draftCount: 1 } : {}) },
+                $set: { capturedLead: mergedBrief, lastMessageAt: new Date() }
+            },
+            { new: true }
+        );
+
+        return res.json({
+            success: true,
+            reply: guarded.replyText,
+            language: aiResult.language || 'en',
+            guarded: guarded.guarded,
+            estimate: computedEstimate,
+            draft: createdDraft,
+            session: toPublicChatSession(updatedSession || session, config)
+        });
+    } catch (err) {
+        console.error('[CHAT MESSAGE ERROR]:', err.message);
+        return res.status(502).json({
+            success: false,
+            code: 'AI_PROVIDER_UNAVAILABLE',
+            fallback: AI_FALLBACK_LINKS,
+            error: 'AI concierge could not respond right now. Please use our Estimator or WhatsApp studio.'
+        });
+    }
+});
+
+app.post('/api/chat/drafts', leadWriteLimiter, requireTrustedOrigin, requireSignedCsrf('client-or-anon'), async (req, res) => {
+    try {
+        const resolved = await resolveOrCreateChatSession(req, res, {
+            createIfMissing: false,
+            requestedSessionId: req.body?.sessionId || ''
+        });
+        if (!resolved.ok) {
+            return res.status(resolved.status).json({ success: false, error: resolved.error });
+        }
+        const { session } = resolved;
+        if ((session.draftCount || 0) >= 3) {
+            return res.status(429).json({
+                success: false,
+                error: 'Maximum pending quotation drafts created for this chat session.'
+            });
+        }
+
+        const { name, phone, location, spaceType, sqFt, categoryKey, workIds, notes } = req.body;
+        const nameCheck = readStringField(name || session.capturedLead?.name || 'Prospective Client', { required: true, minLength: 2, maxLength: 100, singleLine: true, fieldName: 'Name' });
+        if (!nameCheck.ok) return res.status(400).json({ success: false, error: nameCheck.error });
+
+        const phoneCheck = validatePhoneField(phone || session.capturedLead?.phone || '', { required: false, fieldName: 'Phone number' });
+        if (!phoneCheck.ok) return res.status(400).json({ success: false, error: phoneCheck.error });
+
+        const locCheck = readStringField(location || session.capturedLead?.location || 'Anantapur', { required: false, maxLength: 120, singleLine: true, fieldName: 'Location' });
+        if (!locCheck.ok) return res.status(400).json({ success: false, error: locCheck.error });
+
+        const notesCheck = readStringField(notes, { required: false, maxLength: 500, singleLine: true, fieldName: 'Notes' });
+        if (!notesCheck.ok) return res.status(400).json({ success: false, error: notesCheck.error });
+
+        const calc = calculatePreliminaryEstimate({ categoryKey, spaceType, sqFt, workIds });
+        if (!calc.ok) {
+            return res.status(400).json({ success: false, error: calc.error });
+        }
+
+        const est = calc.estimate;
+        const draft = await QuotationDraft.create({
+            draftId: generateReferenceId('QD'),
+            chatSessionId: session.sessionId,
+            channel: session.channel || 'web',
+            clientName: nameCheck.value,
+            phone: phoneCheck.value || '',
+            location: locCheck.value || 'Anantapur',
+            spaceType: est.spaceType,
+            sqFt: est.sqFt,
+            categoryKey: est.categoryKey,
+            categoryLabel: est.categoryLabel,
+            workItems: est.selectedWorkNames,
+            indicativeMin: est.approxMin,
+            indicativeMax: est.approxMax,
+            timelineWindow: est.timelineWindow,
+            aiSummaryText: notesCheck.value || `${est.spaceType} (${est.sqFt} sq.ft) — ${est.categoryLabel}: ${est.formattedRange}`,
+            status: 'PendingApproval'
+        });
+
+        await ChatSession.updateOne({ sessionId: session.sessionId }, { $inc: { draftCount: 1 }, $set: { lastMessageAt: new Date() } });
+        return res.status(201).json({
+            success: true,
+            draft: toPublicQuotationDraft(draft),
+            message: 'Quotation draft saved for Crown & Crest owner review.'
+        });
+    } catch (err) {
+        console.error('[CHAT DRAFT CREATE ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not save quotation draft.' });
+    }
+});
+
+// Admin AI Quotation Drafts Queue (Protected by Admin Cookie + CSRF)
+app.get('/api/admin/ai-drafts', requireAdminAuth, async (req, res) => {
+    try {
+        const drafts = await QuotationDraft.find().sort({ createdAt: -1 }).limit(100);
+        return res.json({
+            success: true,
+            aiStatus: toPublicAiStatus(readAiConfig()),
+            drafts: drafts.map(toPublicQuotationDraft)
+        });
+    } catch (err) {
+        console.error('[ADMIN AI DRAFTS FETCH ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not load AI quotation drafts.' });
+    }
+});
+
+app.patch('/api/admin/ai-drafts/:id', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), async (req, res) => {
+    try {
+        const draftId = String(req.params.id || '').trim().toUpperCase();
+        if (!DRAFT_ID_REGEX.test(draftId)) {
+            return res.status(400).json({ success: false, error: 'Invalid quotation draft ID format.' });
+        }
+        const updateSet = {};
+        if (req.body?.approvedReplyText !== undefined) {
+            const replyCheck = readStringField(req.body.approvedReplyText, { required: false, maxLength: 2000, singleLine: false, fieldName: 'Reply text' });
+            if (!replyCheck.ok) return res.status(400).json({ success: false, error: replyCheck.error });
+            updateSet.approvedReplyText = replyCheck.value;
+        }
+        if (req.body?.reviewNotes !== undefined) {
+            const notesCheck = readStringField(req.body.reviewNotes, { required: false, maxLength: 500, singleLine: true, fieldName: 'Review notes' });
+            if (!notesCheck.ok) return res.status(400).json({ success: false, error: notesCheck.error });
+            updateSet.reviewNotes = notesCheck.value;
+        }
+        if (req.body?.indicativeMin !== undefined || req.body?.indicativeMax !== undefined) {
+            const minVal = Number(req.body.indicativeMin);
+            const maxVal = Number(req.body.indicativeMax);
+            if (!Number.isFinite(minVal) || !Number.isFinite(maxVal) || minVal < 0 || maxVal < 0 || minVal > maxVal || maxVal > 1000000000) {
+                return res.status(400).json({ success: false, error: 'Adjusted quote range values are invalid.' });
+            }
+            updateSet.indicativeMin = Math.round(minVal);
+            updateSet.indicativeMax = Math.round(maxVal);
+        }
+        if (Object.keys(updateSet).length === 0) {
+            return res.status(400).json({ success: false, error: 'No editable draft fields provided.' });
+        }
+        const updated = await QuotationDraft.findOneAndUpdate({ draftId }, { $set: updateSet }, { new: true });
+        if (!updated) return res.status(404).json({ success: false, error: 'Quotation draft not found.' });
+        return res.json({ success: true, draft: toPublicQuotationDraft(updated) });
+    } catch (err) {
+        console.error('[ADMIN AI DRAFT UPDATE ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not update quotation draft.' });
+    }
+});
+
+app.post('/api/admin/ai-drafts/:id/approve', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), async (req, res) => {
+    try {
+        const draftId = String(req.params.id || '').trim().toUpperCase();
+        if (!DRAFT_ID_REGEX.test(draftId)) {
+            return res.status(400).json({ success: false, error: 'Invalid quotation draft ID format.' });
+        }
+        const existing = await QuotationDraft.findOne({ draftId });
+        if (!existing) {
+            return res.status(404).json({ success: false, error: 'Quotation draft not found.' });
+        }
+        const replyCheck = readStringField(req.body?.approvedReplyText, { required: false, maxLength: 2000, singleLine: false, fieldName: 'Approved reply text' });
+        if (!replyCheck.ok) return res.status(400).json({ success: false, error: replyCheck.error });
+
+        const notesCheck = readStringField(req.body?.reviewNotes, { required: false, maxLength: 500, singleLine: true, fieldName: 'Review notes' });
+        if (!notesCheck.ok) return res.status(400).json({ success: false, error: notesCheck.error });
+
+        const finalReply = replyCheck.value || existing.approvedReplyText || buildDefaultDraftReplyText(existing);
+        const updated = await QuotationDraft.findOneAndUpdate(
+            { draftId },
+            {
+                $set: {
+                    status: 'Approved',
+                    approvedReplyText: finalReply,
+                    ...(notesCheck.value ? { reviewNotes: notesCheck.value } : {}),
+                    approvedBy: 'admin',
+                    reviewedAt: new Date()
+                }
+            },
+            { new: true }
+        );
+        console.log(`[AI DRAFT APPROVED] ${draftId}`);
+        return res.json({ success: true, draft: toPublicQuotationDraft(updated) });
+    } catch (err) {
+        console.error('[ADMIN AI DRAFT APPROVE ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not approve quotation draft.' });
+    }
+});
+
+app.post('/api/admin/ai-drafts/:id/reject', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), async (req, res) => {
+    try {
+        const draftId = String(req.params.id || '').trim().toUpperCase();
+        if (!DRAFT_ID_REGEX.test(draftId)) {
+            return res.status(400).json({ success: false, error: 'Invalid quotation draft ID format.' });
+        }
+        const notesCheck = readStringField(req.body?.reviewNotes, { required: false, maxLength: 500, singleLine: true, fieldName: 'Review notes' });
+        if (!notesCheck.ok) return res.status(400).json({ success: false, error: notesCheck.error });
+
+        const updated = await QuotationDraft.findOneAndUpdate(
+            { draftId },
+            {
+                $set: {
+                    status: 'Rejected',
+                    ...(notesCheck.value ? { reviewNotes: notesCheck.value } : {}),
+                    approvedBy: 'admin',
+                    reviewedAt: new Date()
+                }
+            },
+            { new: true }
+        );
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Quotation draft not found.' });
+        }
+        console.log(`[AI DRAFT REJECTED] ${draftId}`);
+        return res.json({ success: true, draft: toPublicQuotationDraft(updated) });
+    } catch (err) {
+        console.error('[ADMIN AI DRAFT REJECT ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not reject quotation draft.' });
     }
 });
 

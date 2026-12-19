@@ -211,6 +211,27 @@
 
             <div id="adminPortfolioContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
         </div>
+
+        <!-- AI Quotation Drafts Approval Queue -->
+        <div id="aiDraftsSection" class="mt-12 pt-8 border-t border-neutral-800 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">AI Concierge Queue (Owner Approval Gate)</p>
+                    <h2 class="text-xl md:text-2xl font-light mt-1">AI Quotation Drafts</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <span id="statAiDrafts" class="text-xs uppercase tracking-widest text-neutral-400">0 Pending</span>
+                    <select id="aiDraftStatusFilter"
+                        class="bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-3 py-2 text-xs uppercase tracking-wider text-[#C6A87C] outline-none">
+                        <option value="ALL">All Drafts</option>
+                        <option value="PendingApproval">Pending Approval</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Rejected">Rejected</option>
+                    </select>
+                </div>
+            </div>
+            <div id="aiDraftsContainer" class="space-y-4"></div>
+        </div>
     </div>
 
     <script>
@@ -435,8 +456,9 @@
                 googleLoginLogs = [];
                 allSiteVisits = [];
                 adminPortfolio = [];
+                allAiDrafts = [];
             } catch {}
-            ['queriesContainer', 'clientsContainer', 'googleAccountsContainer', 'loginLogsContainer', 'siteVisitsContainer', 'adminPortfolioContainer'].forEach(id => {
+            ['queriesContainer', 'clientsContainer', 'googleAccountsContainer', 'loginLogsContainer', 'siteVisitsContainer', 'adminPortfolioContainer', 'aiDraftsContainer'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.replaceChildren();
             });
@@ -448,7 +470,8 @@
                 statClients: '0 Registered Accounts',
                 statGoogleAccounts: '0 Accounts',
                 statLoginLogs: '0 Logins',
-                statSiteVisits: '0 Visits'
+                statSiteVisits: '0 Visits',
+                statAiDrafts: '0 Pending'
             }).forEach(([id, defaultText]) => {
                 const el = document.getElementById(id);
                 if (el) el.textContent = defaultText;
@@ -1565,8 +1588,190 @@
         const _portFetchLeads = fetchLeads;
         fetchLeads = async function () {
             await _portFetchLeads();
-            if (isAdminAuthenticated) await fetchAdminPortfolio();
+            if (isAdminAuthenticated) {
+                await fetchAdminPortfolio();
+                await fetchAiDrafts();
+            }
         };
+
+        let allAiDrafts = [];
+
+        async function fetchAiDrafts() {
+            if (!isAdminAuthenticated) return;
+            const result = await adminFetchJson('/api/admin/ai-drafts');
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load AI quotation drafts.', 'error');
+                return;
+            }
+            allAiDrafts = result.data.drafts || [];
+            renderAiDrafts();
+        }
+
+        async function reviewAiDraft(draftId, action, approvedReplyText, reviewNotes) {
+            const endpoint = action === 'approve'
+                ? `/api/admin/ai-drafts/${encodeURIComponent(draftId)}/approve`
+                : `/api/admin/ai-drafts/${encodeURIComponent(draftId)}/reject`;
+            const result = await adminFetchJson(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ approvedReplyText, reviewNotes })
+            });
+            if (result.handled) return;
+            if (!result.res.ok || !result.data.draft) {
+                showAdminNotice(result.data.error || `Could not ${action} quotation draft.`, 'error');
+                return;
+            }
+            showAdminNotice(
+                `Quotation draft ${draftId} marked ${result.data.draft.status}.`,
+                'success'
+            );
+            await fetchAiDrafts();
+        }
+
+        function renderAiDrafts() {
+            const container = document.getElementById('aiDraftsContainer');
+            const statEl = document.getElementById('statAiDrafts');
+            if (!container) return;
+
+            const pendingCount = allAiDrafts.filter(d => d.status === 'PendingApproval').length;
+            if (statEl) {
+                statEl.textContent = `${pendingCount} Pending • ${allAiDrafts.length} Total`;
+            }
+
+            const filterVal = document.getElementById('aiDraftStatusFilter')?.value || 'ALL';
+            const filtered = allAiDrafts.filter(d => filterVal === 'ALL' || d.status === filterVal);
+
+            container.replaceChildren();
+            if (!filtered.length) {
+                container.appendChild(
+                    createEl('div', 'p-6 text-center bg-[#121215] border border-neutral-800 text-neutral-500 text-xs', 'No AI quotation drafts match the current filter.')
+                );
+                return;
+            }
+
+            filtered.forEach(draft => {
+                const card = createEl('div', 'bg-[#121215] border border-neutral-800 p-5 space-y-4');
+                const header = createEl('div', 'flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3');
+                const leftMeta = createEl('div', 'flex flex-wrap items-center gap-2');
+                leftMeta.appendChild(createEl('span', 'text-xs font-mono text-[#C6A87C]', draft.draftId));
+                leftMeta.appendChild(createEl('span', 'px-2 py-0.5 bg-neutral-900 border border-neutral-700 text-[10px] uppercase tracking-wider text-neutral-300', draft.channel || 'web'));
+                const statusClass = draft.status === 'Approved'
+                    ? 'px-2 py-0.5 bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 text-[10px] uppercase tracking-wider'
+                    : draft.status === 'Rejected'
+                        ? 'px-2 py-0.5 bg-red-950/50 border border-red-500/40 text-red-300 text-[10px] uppercase tracking-wider'
+                        : 'px-2 py-0.5 bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] uppercase tracking-wider';
+                leftMeta.appendChild(createEl('span', statusClass, draft.status || 'PendingApproval'));
+                header.appendChild(leftMeta);
+
+                const ts = draft.createdAt
+                    ? new Date(draft.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                    : '';
+                header.appendChild(createEl('span', 'text-[11px] text-neutral-400', ts));
+                card.appendChild(header);
+
+                const grid = createEl('div', 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs');
+                const clientBox = createEl('div');
+                clientBox.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Client & Phone'));
+                clientBox.appendChild(createEl('p', 'text-sm font-medium text-white mt-0.5', draft.clientName || 'Prospective Client'));
+                const safeTel = sanitizeTelHref(draft.phone);
+                if (safeTel) {
+                    const phoneEl = createEl('a', 'text-emerald-400 hover:underline mt-0.5 block', draft.phone);
+                    phoneEl.href = safeTel;
+                    clientBox.appendChild(phoneEl);
+                } else if (draft.phone) {
+                    clientBox.appendChild(createEl('p', 'text-neutral-300 mt-0.5', draft.phone));
+                }
+
+                const scopeBox = createEl('div');
+                scopeBox.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Space & Location'));
+                scopeBox.appendChild(createEl('p', 'text-white mt-0.5', `${draft.spaceType} (${draft.sqFt} sq.ft)`));
+                scopeBox.appendChild(createEl('p', 'text-neutral-400 mt-0.5', draft.location || 'Anantapur'));
+
+                const pkgBox = createEl('div');
+                pkgBox.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Tier & Timeline'));
+                pkgBox.appendChild(createEl('p', 'text-[#C6A87C] mt-0.5', draft.categoryLabel || draft.categoryKey));
+                pkgBox.appendChild(createEl('p', 'text-neutral-400 mt-0.5', draft.timelineWindow || ''));
+
+                const rangeBox = createEl('div');
+                rangeBox.appendChild(createEl('p', 'text-[10px] uppercase tracking-widest text-neutral-500', 'Indicative Pre-GST Range'));
+                const minVal = Number(draft.indicativeMin || 0).toLocaleString('en-IN');
+                const maxVal = Number(draft.indicativeMax || 0).toLocaleString('en-IN');
+                rangeBox.appendChild(createEl('p', 'text-sm font-semibold text-[#C6A87C] mt-0.5', `₹${minVal} – ₹${maxVal}`));
+
+                grid.appendChild(clientBox);
+                grid.appendChild(scopeBox);
+                grid.appendChild(pkgBox);
+                grid.appendChild(rangeBox);
+                card.appendChild(grid);
+
+                if (Array.isArray(draft.workItems) && draft.workItems.length) {
+                    const workBox = createEl('p', 'text-xs text-neutral-300 bg-black/50 border border-neutral-800 px-3 py-2');
+                    workBox.textContent = `Work Scope: ${draft.workItems.join(', ')}`;
+                    card.appendChild(workBox);
+                }
+
+                if (draft.aiSummaryText) {
+                    const summaryBox = createEl('p', 'text-xs text-neutral-400 bg-black/40 border border-neutral-800 px-3 py-2');
+                    summaryBox.textContent = `AI Summary: ${draft.aiSummaryText}`;
+                    card.appendChild(summaryBox);
+                }
+
+                const replyLabel = createEl('label', 'block text-[10px] uppercase tracking-widest text-neutral-400', 'Owner-Approved Client Reply Text');
+                const replyInput = createEl('textarea', 'w-full bg-black border border-neutral-700 px-3 py-2 text-xs text-neutral-100 outline-none focus:border-[#C6A87C]');
+                replyInput.rows = 2;
+                replyInput.value = draft.approvedReplyText || draft.aiSummaryText || '';
+
+                const notesInput = createEl('input', 'w-full bg-black border border-neutral-700 px-3 py-2 text-xs text-neutral-200 outline-none focus:border-[#C6A87C]');
+                notesInput.type = 'text';
+                notesInput.placeholder = 'Internal review note (optional)...';
+                notesInput.value = draft.reviewNotes || '';
+
+                card.appendChild(replyLabel);
+                card.appendChild(replyInput);
+                card.appendChild(notesInput);
+
+                const actions = createEl('div', 'flex flex-wrap gap-2.5 pt-2');
+                const approveBtn = createEl('button', 'px-4 py-2 bg-emerald-700 text-white text-xs uppercase tracking-wider font-semibold hover:opacity-90', 'Approve Draft');
+                approveBtn.type = 'button';
+                approveBtn.addEventListener('click', () => reviewAiDraft(draft.draftId, 'approve', replyInput.value, notesInput.value));
+                actions.appendChild(approveBtn);
+
+                const rejectBtn = createEl('button', 'px-4 py-2 bg-neutral-900 border border-red-500/40 text-red-300 text-xs uppercase tracking-wider hover:bg-red-950/30', 'Reject Draft');
+                rejectBtn.type = 'button';
+                rejectBtn.addEventListener('click', () => reviewAiDraft(draft.draftId, 'reject', '', notesInput.value));
+                actions.appendChild(rejectBtn);
+
+                const cleanPhone = formatWhatsAppPhone(draft.phone);
+                if (draft.status === 'Approved') {
+                    const approvedText = replyInput.value || draft.approvedReplyText || '';
+                    const copyBtn = createEl('button', 'px-4 py-2 bg-neutral-800 border border-neutral-600 text-neutral-100 text-xs uppercase tracking-wider hover:bg-neutral-700', 'Copy Approved Reply');
+                    copyBtn.type = 'button';
+                    copyBtn.addEventListener('click', async () => {
+                        try {
+                            await navigator.clipboard.writeText(approvedText);
+                            showAdminNotice(`Copied approved reply for ${draft.draftId}.`, 'success');
+                        } catch {
+                            showAdminNotice('Could not copy automatically. Please copy from the reply box above.', 'error');
+                        }
+                    });
+                    actions.appendChild(copyBtn);
+
+                    if (/^[0-9]{7,15}$/.test(cleanPhone)) {
+                        const waLink = createEl('a', 'px-4 py-2 bg-[#C6A87C] text-black text-xs uppercase tracking-wider font-semibold hover:opacity-90', 'Send Approved via WhatsApp');
+                        waLink.href = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(approvedText)}`;
+                        waLink.target = '_blank';
+                        waLink.rel = 'noopener noreferrer';
+                        actions.appendChild(waLink);
+                    }
+                }
+
+                card.appendChild(actions);
+                container.appendChild(card);
+            });
+        }
+
+        document.getElementById('aiDraftStatusFilter')?.addEventListener('change', renderAiDrafts);
     </script>
 </body>
 
