@@ -384,8 +384,9 @@
                 </div>
                 <div>
                     <label class="block text-[10px] uppercase tracking-widest text-[#6B5D54] mb-1">Password *</label>
-                    <input type="password" id="gatePassInput" required placeholder="Create or enter password"
+                    <input type="password" id="gatePassInput" required minlength="8" maxlength="128" placeholder="Minimum 8 characters"
                         class="w-full min-h-[42px] bg-[#F7F3EC] border border-[#D8CEBE] focus:border-[#2C221E] px-3 py-2 text-base sm:text-sm text-[#2C221E] outline-none" />
+                    <p id="gatePassHint" class="mt-1 text-[11px] text-[#6B5D54]">Minimum 8 characters required for new accounts.</p>
                 </div>
                 <p id="gateAuthError" class="hidden text-xs text-red-700"></p>
                 <button type="button" id="gateSwitchLogoutBtn" onclick="logoutAndSwitchAccount()"
@@ -653,7 +654,17 @@
         function setGateAuthMode(mode) {
             gateAuthMode = mode;
             const isSignup = mode === 'signup';
+            const passInput = document.getElementById('gatePassInput');
+            const passHint = document.getElementById('gatePassHint');
             document.getElementById('gateNameWrap').classList.toggle('hidden', !isSignup);
+            if (passInput) {
+                passInput.placeholder = isSignup ? 'Minimum 8 characters' : 'Enter your password';
+                if (isSignup) passInput.setAttribute('minlength', '8');
+                else passInput.removeAttribute('minlength');
+            }
+            if (passHint) {
+                passHint.classList.toggle('hidden', !isSignup);
+            }
             document.getElementById('gateTabSignup').className = isSignup
                 ? 'flex-1 py-2 bg-[#2C221E] text-[#F7F3EC] uppercase tracking-wider font-medium'
                 : 'flex-1 py-2 bg-[#EFE7DA] text-[#6B5D54] uppercase tracking-wider font-medium';
@@ -778,9 +789,14 @@
             };
             if (gateAuthMode === 'signup') {
                 payload.name = document.getElementById('gateNameInput').value.trim();
-                payload.phone = brief.phone || 'Not provided';
+                payload.phone = brief.phone || '';
                 if (!payload.name) {
                     errEl.textContent = 'Please enter your full name to sign up.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                if (typeof payload.password !== 'string' || payload.password.length < 8) {
+                    errEl.textContent = 'Password must be at least 8 characters.';
                     errEl.classList.remove('hidden');
                     return;
                 }

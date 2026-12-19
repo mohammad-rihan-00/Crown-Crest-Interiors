@@ -1176,7 +1176,7 @@ const AiDailyUsage = mongoose.model('AiDailyUsage', aiDailyUsageSchema);
 const userSchema = new mongoose.Schema({
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    phone: { type: String, required: true, trim: true },
+    phone: { type: String, default: '', trim: true },
     passwordHash: { type: String, required: true },
     createdAt: { type: Date, default: Date.now }
 });
@@ -1281,7 +1281,7 @@ app.post('/api/auth/signup', authLimiter, requireTrustedOrigin, rejectIfClientAu
         const emailCheck = validateEmailField(email, { required: true, fieldName: 'Email' });
         if (!emailCheck.ok) return res.status(400).json({ success: false, error: emailCheck.error });
 
-        const phoneCheck = validatePhoneField(phone, { required: true, fieldName: 'Phone number' });
+        const phoneCheck = validatePhoneField(phone, { required: false, fieldName: 'Phone number' });
         if (!phoneCheck.ok) return res.status(400).json({ success: false, error: phoneCheck.error });
 
         if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
