@@ -15,7 +15,7 @@ function readAiConfig(env = process.env) {
     const rawProvider = String(env.AI_PROVIDER || 'gemini').trim().toLowerCase();
     const provider = rawProvider === 'openai' ? 'openai' : 'gemini';
     const apiKey = String(env.AI_API_KEY || '').trim();
-    const defaultModel = provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash';
+    const defaultModel = provider === 'openai' ? 'gpt-4o-mini' : 'gemini-3.5-flash-lite';
     const rawModel = String(env.AI_MODEL || '').trim();
     const model = /^[A-Za-z0-9._:-]{2,100}$/.test(rawModel) ? rawModel : defaultModel;
     const defaultBaseUrl = provider === 'openai'
