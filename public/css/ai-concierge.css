@@ -317,6 +317,41 @@
     color: #E9E1D3;
 }
 
+.cc-ai-auth-card,
+.cc-ai-unlocked-card {
+    margin: 0 1.1rem 0.75rem 1.1rem;
+    padding: 0.85rem 0.95rem;
+    background-color: #171717;
+    border: 1px solid #B89A62;
+    color: #E9E1D3;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+
+.cc-ai-auth-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.18rem;
+    font-weight: 500;
+    color: #E9E1D3;
+    margin: 0;
+}
+
+.cc-ai-auth-copy {
+    font-size: 0.72rem;
+    line-height: 1.45;
+    color: rgba(233, 225, 211, 0.84);
+    margin: 0;
+}
+
+.cc-ai-auth-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+}
+
 .cc-ai-draft-panel {
     padding: 0.85rem 1.1rem;
     background-color: #1E1D1A;

@@ -14,7 +14,7 @@ const path = require('path');
 const fs = require('fs');
 const { readAiConfig, toPublicAiStatus } = require('./services/ai/config');
 const { calculatePreliminaryEstimate, normalizeCategoryKey, normalizeSpaceType } = require('./services/ai/calculator');
-const { buildSystemPrompt, validateExtractedBrief, guardAssistantReply, stripControlText } = require('./services/ai/knowledge');
+const { buildSystemPrompt, validateExtractedBrief, guardAssistantReply, guardUnauthenticatedPricingReply, stripControlText } = require('./services/ai/knowledge');
 const { generateAiTurn } = require('./services/ai/provider');
 
 // Load environment variables safely (staging loads .env.staging first when APP_ENV=staging)
@@ -2569,6 +2569,43 @@ function verifyAnonChatTokenHash(rawToken, expectedHashHex) {
     return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
+function extractBriefHintsFromMessage(userMessage) {
+    const text = String(userMessage || '');
+    const hints = {};
+    const sqftMatch = text.match(/\b(\d{3,5})\s*(?:sq\.?\s*ft|sqft|sft)\b/i);
+    if (sqftMatch) {
+        const n = Number(sqftMatch[1]);
+        if (Number.isFinite(n) && n >= 150 && n <= 50000) hints.sqFt = n;
+    }
+    if (/\b1\s*bhk\b/i.test(text)) hints.spaceType = '1 BHK Flat';
+    else if (/\b2\s*bhk\b/i.test(text)) hints.spaceType = '2 BHK Flat';
+    else if (/\b3\s*bhk\b/i.test(text)) hints.spaceType = '3 BHK Flat';
+    else if (/\b(?:4\s*bhk|villa)\b/i.test(text)) hints.spaceType = '4 BHK / Villa';
+    else if (/\b(?:commercial|office)\b/i.test(text)) hints.spaceType = 'Commercial / Office';
+
+    if (/\b(?:budget|essential)\b/i.test(text)) hints.categoryKey = 'budget';
+    else if (/\b(?:mid[- ]?range|signature)\b/i.test(text)) hints.categoryKey = 'mid';
+    else if (/\b(?:premium|prestige|luxury|luxe)\b/i.test(text)) hints.categoryKey = 'premium';
+    return hints;
+}
+
+function requireChatDraftClientAuth(req, res, next) {
+    const rawToken = req.cookies?.[CLIENT_SESSION_COOKIE] || '';
+    const decoded = verifyClientJwt(rawToken);
+    if (!decoded) {
+        if (rawToken) clearCookieWithOpts(res, CLIENT_SESSION_COOKIE, clientSessionCookieOpts());
+        return res.status(401).json({
+            success: false,
+            code: 'AUTH_REQUIRED',
+            requiresAuth: true,
+            message: 'Please sign in or sign up with Google to get your quotation.',
+            error: 'Please sign in or sign up with Google to get your quotation.'
+        });
+    }
+    req.clientUser = decoded;
+    next();
+}
+
 async function resolveOrCreateChatSession(req, res, { createIfMissing = false, requestedSessionId = '' } = {}) {
     const clientUser = verifyClientJwt(req.cookies?.[CLIENT_SESSION_COOKIE]);
     const cleanRequestedId = String(requestedSessionId || '').trim().toUpperCase();
@@ -2577,21 +2614,76 @@ async function resolveOrCreateChatSession(req, res, { createIfMissing = false, r
         return { ok: false, status: 400, error: 'Invalid chat session ID format.' };
     }
 
+    const rawChatCookie = String(req.cookies?.[CHAT_SESSION_COOKIE] || '').trim();
+    const hasValidChatCookie = CHAT_TOKEN_REGEX.test(rawChatCookie);
+
+    async function promoteAnonSessionForClient(anonSession) {
+        if (!clientUser || !anonSession || anonSession.authType !== 'anon' || anonSession.clientUserId) {
+            return null;
+        }
+        if (!hasValidChatCookie || !verifyAnonChatTokenHash(rawChatCookie, anonSession.anonTokenHash)) {
+            return null;
+        }
+        const promoted = await ChatSession.findOneAndUpdate(
+            {
+                sessionId: anonSession.sessionId,
+                authType: 'anon',
+                clientUserId: '',
+                anonTokenHash: anonSession.anonTokenHash
+            },
+            {
+                $set: {
+                    authType: 'client',
+                    clientUserId: clientUser.email,
+                    anonTokenHash: '',
+                    'capturedLead.name': anonSession.capturedLead?.name || stripControlText(clientUser.name || '', { singleLine: true, maxLength: 80 }),
+                    'capturedLead.phone': anonSession.capturedLead?.phone || stripControlText(clientUser.phone || '', { singleLine: true, maxLength: 20 }),
+                    lastMessageAt: new Date()
+                }
+            },
+            { returnDocument: 'after' }
+        );
+        if (promoted) {
+            clearCookieWithOpts(res, CHAT_SESSION_COOKIE, chatSessionCookieOpts());
+        }
+        return promoted;
+    }
+
     if (clientUser) {
         if (cleanRequestedId) {
             const existing = await ChatSession.findOne({ sessionId: cleanRequestedId });
             if (!existing) {
                 return { ok: false, status: 404, error: 'Chat session not found.' };
             }
-            if (existing.authType !== 'client' || existing.clientUserId !== clientUser.email) {
+            if (existing.authType === 'client') {
+                if (existing.clientUserId !== clientUser.email) {
+                    return { ok: false, status: 403, error: 'Access denied for this chat session.' };
+                }
+                return { ok: true, session: existing, promoted: false };
+            }
+            const promoted = await promoteAnonSessionForClient(existing);
+            if (!promoted) {
                 return { ok: false, status: 403, error: 'Access denied for this chat session.' };
             }
-            return { ok: true, session: existing };
+            return { ok: true, session: promoted, promoted: true };
+        }
+        if (hasValidChatCookie) {
+            const unownedCandidate = await ChatSession.findOne({
+                authType: 'anon',
+                anonTokenHash: hashTrackingToken(rawChatCookie),
+                clientUserId: ''
+            }).sort({ lastMessageAt: -1 });
+            if (unownedCandidate) {
+                const promoted = await promoteAnonSessionForClient(unownedCandidate);
+                if (promoted) {
+                    return { ok: true, session: promoted, promoted: true };
+                }
+            }
         }
         if (!createIfMissing) {
             const latest = await ChatSession.findOne({ authType: 'client', clientUserId: clientUser.email }).sort({ lastMessageAt: -1 });
             if (!latest) return { ok: false, status: 404, error: 'No active chat session found.' };
-            return { ok: true, session: latest };
+            return { ok: true, session: latest, promoted: false };
         }
         const session = await ChatSession.create({
             sessionId: `CS-${crypto.randomBytes(8).toString('hex').toUpperCase()}`,
@@ -2604,11 +2696,11 @@ async function resolveOrCreateChatSession(req, res, { createIfMissing = false, r
                 location: 'Anantapur'
             }
         });
-        return { ok: true, session };
+        return { ok: true, session, promoted: false };
     }
 
-    let rawCookie = String(req.cookies?.[CHAT_SESSION_COOKIE] || '').trim();
-    const hasValidCookie = CHAT_TOKEN_REGEX.test(rawCookie);
+    let rawCookie = rawChatCookie;
+    const hasValidCookie = hasValidChatCookie;
 
     if (!hasValidCookie) {
         if (!createIfMissing) {
@@ -2630,13 +2722,13 @@ async function resolveOrCreateChatSession(req, res, { createIfMissing = false, r
         if (existing.authType !== 'anon' || !verifyAnonChatTokenHash(rawCookie, existing.anonTokenHash)) {
             return { ok: false, status: 403, error: 'Access denied for this chat session.' };
         }
-        return { ok: true, session: existing };
+        return { ok: true, session: existing, promoted: false };
     }
 
     if (!createIfMissing) {
         const latest = await ChatSession.findOne({ authType: 'anon', anonTokenHash: tokenHash }).sort({ lastMessageAt: -1 });
         if (!latest) return { ok: false, status: 404, error: 'No active chat session found.' };
-        return { ok: true, session: latest };
+        return { ok: true, session: latest, promoted: false };
     }
 
     const session = await ChatSession.create({
@@ -2646,7 +2738,7 @@ async function resolveOrCreateChatSession(req, res, { createIfMissing = false, r
         anonTokenHash: tokenHash,
         capturedLead: { location: 'Anantapur' }
     });
-    return { ok: true, session };
+    return { ok: true, session, promoted: false };
 }
 
 async function reserveAiDailyTurnSlot(dailyMaxTurns) {
@@ -2684,10 +2776,26 @@ app.post('/api/chat/session', chatSessionLimiter, requireTrustedOrigin, requireS
             .sort({ createdAt: 1 })
             .limit(40)
             .lean();
+
+        const isAuthenticated = resolved.session.authType === 'client';
+        let unlockedEstimate = null;
+        if (isAuthenticated && resolved.session.capturedLead?.categoryKey && resolved.session.capturedLead?.sqFt) {
+            const calc = calculatePreliminaryEstimate({
+                categoryKey: resolved.session.capturedLead.categoryKey,
+                spaceType: resolved.session.capturedLead.spaceType || '2 BHK Flat',
+                sqFt: resolved.session.capturedLead.sqFt,
+                workIds: resolved.session.capturedLead.workIds
+            });
+            if (calc.ok) unlockedEstimate = calc.estimate;
+        }
+
         return res.json({
             success: true,
+            authenticated: isAuthenticated,
+            promoted: Boolean(resolved.promoted),
             ai: toPublicAiStatus(config),
             fallback: AI_FALLBACK_LINKS,
+            estimate: unlockedEstimate,
             session: toPublicChatSession(resolved.session, config),
             messages: history.map(m => ({
                 role: m.role,
@@ -2733,6 +2841,7 @@ app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTruste
             return res.status(resolved.status).json({ success: false, error: resolved.error });
         }
         const { session } = resolved;
+        const isAuthenticated = session.authType === 'client';
 
         if ((session.turnCount || 0) >= config.sessionMaxTurns) {
             return res.status(429).json({
@@ -2763,25 +2872,54 @@ app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTruste
         ];
 
         const aiResult = await generateAiTurn(config, {
-            systemPrompt: buildSystemPrompt(),
+            systemPrompt: buildSystemPrompt({ isAuthenticated }),
             messages: promptMessages
         });
 
-        const mergedBrief = validateExtractedBrief(aiResult.extractedBrief, session.capturedLead || {});
-        let computedEstimate = null;
-        if (mergedBrief.categoryKey && mergedBrief.sqFt) {
-            const calc = calculatePreliminaryEstimate({
-                categoryKey: mergedBrief.categoryKey,
-                spaceType: mergedBrief.spaceType || '2 BHK Flat',
-                sqFt: mergedBrief.sqFt,
-                workIds: mergedBrief.workIds
-            });
-            if (calc.ok) computedEstimate = calc.estimate;
-        }
+        const fallbackHints = extractBriefHintsFromMessage(msgCheck.value);
+        const rawExtracted = aiResult.extractedBrief && typeof aiResult.extractedBrief === 'object'
+            ? { ...fallbackHints, ...aiResult.extractedBrief }
+            : fallbackHints;
+        if (!rawExtracted.sqFt && fallbackHints.sqFt) rawExtracted.sqFt = fallbackHints.sqFt;
+        if (!rawExtracted.categoryKey && fallbackHints.categoryKey) rawExtracted.categoryKey = fallbackHints.categoryKey;
+        if (!rawExtracted.spaceType && fallbackHints.spaceType) rawExtracted.spaceType = fallbackHints.spaceType;
 
-        const guarded = guardAssistantReply(aiResult.replyText, { estimate: computedEstimate });
-        if (guarded.guarded) {
-            console.warn(`[AI OUTPUT GUARD TRIGGERED] session=${session.sessionId}`);
+        const mergedBrief = validateExtractedBrief(rawExtracted, session.capturedLead || {});
+        let computedEstimate = null;
+        let requiresAuth = false;
+        let finalReplyText = '';
+        let replyLanguage = aiResult.language || 'en';
+        let replyGuarded = false;
+
+        if (isAuthenticated) {
+            if (mergedBrief.categoryKey && mergedBrief.sqFt) {
+                const calc = calculatePreliminaryEstimate({
+                    categoryKey: mergedBrief.categoryKey,
+                    spaceType: mergedBrief.spaceType || '2 BHK Flat',
+                    sqFt: mergedBrief.sqFt,
+                    workIds: mergedBrief.workIds
+                });
+                if (calc.ok) computedEstimate = calc.estimate;
+            }
+            const guarded = guardAssistantReply(aiResult.replyText, { estimate: computedEstimate });
+            finalReplyText = guarded.replyText;
+            replyGuarded = guarded.guarded;
+            if (replyGuarded) {
+                console.warn(`[AI OUTPUT GUARD TRIGGERED] session=${session.sessionId}`);
+            }
+        } else {
+            computedEstimate = null;
+            const unauthGuard = guardUnauthenticatedPricingReply(aiResult.replyText, {
+                userMessage: msgCheck.value,
+                language: aiResult.language || 'en'
+            });
+            requiresAuth = unauthGuard.requiresAuth;
+            finalReplyText = unauthGuard.replyText;
+            replyLanguage = unauthGuard.language;
+            replyGuarded = unauthGuard.guarded;
+            if (replyGuarded) {
+                console.warn(`[AI UNAUTH PRICING GUARD TRIGGERED] session=${session.sessionId}`);
+            }
         }
 
         await ChatMessage.create([
@@ -2790,24 +2928,25 @@ app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTruste
                 channel: session.channel || 'web',
                 role: 'user',
                 content: msgCheck.value,
-                language: aiResult.language || 'en'
+                language: replyLanguage
             },
             {
                 sessionId: session.sessionId,
                 channel: session.channel || 'web',
                 role: 'assistant',
-                content: guarded.replyText,
-                language: aiResult.language || 'en',
+                content: finalReplyText,
+                language: replyLanguage,
                 providerMeta: {
                     provider: config.provider,
                     model: config.model,
-                    guarded: guarded.guarded
+                    guarded: replyGuarded
                 }
             }
         ]);
 
         let createdDraft = null;
         const shouldCreateDraft = Boolean(
+            isAuthenticated &&
             aiResult.readyForDraft &&
             computedEstimate &&
             (session.draftCount || 0) < 3
@@ -2828,7 +2967,7 @@ app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTruste
                 indicativeMin: computedEstimate.approxMin,
                 indicativeMax: computedEstimate.approxMax,
                 timelineWindow: computedEstimate.timelineWindow,
-                aiSummaryText: guarded.replyText,
+                aiSummaryText: finalReplyText,
                 status: 'PendingApproval'
             });
             createdDraft = toPublicQuotationDraft(draft);
@@ -2840,14 +2979,16 @@ app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTruste
                 $inc: { turnCount: 1, ...(createdDraft ? { draftCount: 1 } : {}) },
                 $set: { capturedLead: mergedBrief, lastMessageAt: new Date() }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         return res.json({
             success: true,
-            reply: guarded.replyText,
-            language: aiResult.language || 'en',
-            guarded: guarded.guarded,
+            authenticated: isAuthenticated,
+            requiresAuth,
+            reply: finalReplyText,
+            language: replyLanguage,
+            guarded: replyGuarded,
             estimate: computedEstimate,
             draft: createdDraft,
             session: toPublicChatSession(updatedSession || session, config)
@@ -2863,10 +3004,10 @@ app.post('/api/chat/message', chatBurstLimiter, chatHourlyLimiter, requireTruste
     }
 });
 
-app.post('/api/chat/drafts', leadWriteLimiter, requireTrustedOrigin, requireSignedCsrf('client-or-anon'), async (req, res) => {
+app.post('/api/chat/drafts', leadWriteLimiter, requireChatDraftClientAuth, requireTrustedOrigin, requireSignedCsrf('client'), async (req, res) => {
     try {
         const resolved = await resolveOrCreateChatSession(req, res, {
-            createIfMissing: false,
+            createIfMissing: true,
             requestedSessionId: req.body?.sessionId || ''
         });
         if (!resolved.ok) {
@@ -2881,7 +3022,7 @@ app.post('/api/chat/drafts', leadWriteLimiter, requireTrustedOrigin, requireSign
         }
 
         const { name, phone, location, spaceType, sqFt, categoryKey, workIds, notes } = req.body;
-        const nameCheck = readStringField(name || session.capturedLead?.name || 'Prospective Client', { required: true, minLength: 2, maxLength: 100, singleLine: true, fieldName: 'Name' });
+        const nameCheck = readStringField(name || req.clientUser?.name || session.capturedLead?.name || 'Prospective Client', { required: true, minLength: 2, maxLength: 100, singleLine: true, fieldName: 'Name' });
         if (!nameCheck.ok) return res.status(400).json({ success: false, error: nameCheck.error });
 
         const phoneCheck = validatePhoneField(phone || session.capturedLead?.phone || '', { required: false, fieldName: 'Phone number' });

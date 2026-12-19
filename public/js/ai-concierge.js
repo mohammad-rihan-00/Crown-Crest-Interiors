@@ -15,6 +15,8 @@
 
     const state = {
         ai: null,
+        isAuthenticated: false,
+        clientName: '',
         csrfToken: '',
         sessionId: '',
         messages: [],
@@ -25,7 +27,11 @@
         initialized: false,
         isOpen: false,
         draftFormOpen: false,
-        lastEstimate: null
+        lastEstimate: null,
+        capturedLead: null,
+        lastGatedPrompt: '',
+        pendingDraftTrigger: false,
+        requiresAuthPrompt: false
     };
 
     const dom = {};
@@ -43,17 +49,31 @@
         return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
     }
 
-    async function refreshCsrfToken() {
+    function updateAuthSubtitle() {
+        if (!dom.subtitle) return;
+        dom.subtitle.textContent = state.isAuthenticated
+            ? `Signed in${state.clientName ? ` as ${state.clientName}` : ''} • Quotes & drafts unlocked`
+            : 'English, తెలుగు & Tenglish • Sign in with Google for estimates';
+    }
+
+    async function refreshClientAuthAndCsrf() {
         try {
             const meRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
             if (meRes.ok) {
                 const meData = await meRes.json().catch(() => ({}));
                 if (meData.authenticated && meData.csrfToken) {
+                    state.isAuthenticated = true;
+                    state.clientName = meData.client?.name || '';
                     state.csrfToken = meData.csrfToken;
+                    updateAuthSubtitle();
                     return state.csrfToken;
                 }
             }
         } catch {}
+
+        state.isAuthenticated = false;
+        state.clientName = '';
+        updateAuthSubtitle();
 
         try {
             const csrfRes = await fetch('/api/csrf-token?scope=client', { credentials: 'same-origin' });
@@ -68,8 +88,11 @@
                 const retryMe = await fetch('/api/auth/me', { credentials: 'same-origin' }).catch(() => null);
                 if (retryMe && retryMe.ok) {
                     const retryData = await retryMe.json().catch(() => ({}));
-                    if (retryData.csrfToken) {
+                    if (retryData.authenticated && retryData.csrfToken) {
+                        state.isAuthenticated = true;
+                        state.clientName = retryData.client?.name || '';
                         state.csrfToken = retryData.csrfToken;
+                        updateAuthSubtitle();
                         return state.csrfToken;
                     }
                 }
@@ -80,7 +103,7 @@
 
     async function postJsonWithCsrf(url, body, retried = false) {
         if (!state.csrfToken) {
-            await refreshCsrfToken();
+            await refreshClientAuthAndCsrf();
         }
         const res = await fetch(url, {
             method: 'POST',
@@ -93,7 +116,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 403 && !retried && data.error === 'Invalid or missing CSRF token.') {
-            await refreshCsrfToken();
+            await refreshClientAuthAndCsrf();
             if (state.csrfToken) {
                 return postJsonWithCsrf(url, body, true);
             }
@@ -135,6 +158,46 @@
 
         dom.fallbackBox.appendChild(linksRow);
         dom.fallbackBox.classList.remove('cc-ai-hidden');
+    }
+
+    function showAuthGateCard(message) {
+        state.requiresAuthPrompt = true;
+        if (dom.unlockedCard) {
+            dom.unlockedCard.classList.add('cc-ai-hidden');
+        }
+        if (!dom.authCard) return;
+        if (dom.authCopy) {
+            dom.authCopy.textContent = message || 'Please sign in or sign up with Google to unlock your indicative estimate and quotation draft.';
+        }
+        dom.authCard.classList.remove('cc-ai-hidden');
+    }
+
+    function hideAuthGateCard() {
+        if (dom.authCard) {
+            dom.authCard.classList.add('cc-ai-hidden');
+        }
+    }
+
+    function showUnlockedCard(summaryText) {
+        if (!dom.unlockedCard) return;
+        if (dom.unlockedCopy) {
+            dom.unlockedCopy.textContent = summaryText || 'Google Sign-In confirmed. Your quotation tools and draft request are now unlocked.';
+        }
+        dom.unlockedCard.classList.remove('cc-ai-hidden');
+    }
+
+    function hideUnlockedCard() {
+        if (dom.unlockedCard) {
+            dom.unlockedCard.classList.add('cc-ai-hidden');
+        }
+    }
+
+    function triggerGoogleAuthFlow() {
+        if (window.location.pathname === '/' || window.location.pathname === '/index.html') {
+            window.dispatchEvent(new CustomEvent('cc:open-auth-gate'));
+        } else {
+            window.location.href = '/#quote';
+        }
     }
 
     function updateStatusCounter() {
@@ -202,7 +265,9 @@
                 el(
                     'p',
                     '',
-                    'Welcome to Crown & Crest Interiors, Anantapur. Ask in English, Telugu, or Tenglish about Budget, Mid-Range, or Premium packages, turnkey timelines, or request an owner-reviewed quotation draft.'
+                    state.isAuthenticated
+                        ? `Welcome back${state.clientName ? `, ${state.clientName}` : ''}! Ask in English, Telugu, or Tenglish about Budget, Mid-Range, or Premium packages, timelines, or request an owner-reviewed quotation draft.`
+                        : 'Welcome to Crown & Crest Interiors, Anantapur. Ask general studio, process, material warranty, or timeline questions freely—and sign in with Google whenever you are ready to unlock your estimate or quotation.'
                 )
             );
             dom.messagesBox.appendChild(welcome);
@@ -257,22 +322,48 @@
     function prefillDraftFormFromContext() {
         if (!dom.draftSpace) return;
         const est = state.lastEstimate;
+        const lead = state.capturedLead;
         if (est?.spaceType) dom.draftSpace.value = est.spaceType;
+        else if (lead?.spaceType) dom.draftSpace.value = lead.spaceType;
+
         if (est?.sqFt) dom.draftSqFt.value = String(est.sqFt);
+        else if (lead?.sqFt) dom.draftSqFt.value = String(lead.sqFt);
+
         if (est?.categoryKey) dom.draftTier.value = est.categoryKey;
+        else if (lead?.categoryKey) dom.draftTier.value = lead.categoryKey;
+
+        if (state.clientName && !dom.draftName.value) {
+            dom.draftName.value = state.clientName;
+        } else if (lead?.name && !dom.draftName.value) {
+            dom.draftName.value = lead.name;
+        }
+        if (lead?.location && (!dom.draftLocation.value || dom.draftLocation.value === 'Anantapur')) {
+            dom.draftLocation.value = lead.location;
+        }
+        if (lead?.phone && !dom.draftPhone.value) {
+            dom.draftPhone.value = lead.phone;
+        }
 
         const estSpace = document.getElementById('spaceTypeInput')?.value;
         const estSqFt = document.getElementById('sqFtInput')?.value;
         const estLoc = document.getElementById('locationInput')?.value;
         const estPhone = document.getElementById('exactPhoneInput')?.value;
-        if (!est && estSpace) dom.draftSpace.value = estSpace;
-        if (!est && estSqFt) dom.draftSqFt.value = estSqFt;
+        if (!est && !lead?.spaceType && estSpace) dom.draftSpace.value = estSpace;
+        if (!est && !lead?.sqFt && estSqFt) dom.draftSqFt.value = estSqFt;
         if (estLoc && !dom.draftLocation.value) dom.draftLocation.value = estLoc;
         if (estPhone && !dom.draftPhone.value) dom.draftPhone.value = estPhone;
     }
 
     function toggleDraftForm(forceOpen) {
-        state.draftFormOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.draftFormOpen;
+        const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.draftFormOpen;
+        if (nextOpen && !state.isAuthenticated) {
+            state.draftFormOpen = false;
+            dom.draftPanel?.classList.add('cc-ai-hidden');
+            state.pendingDraftTrigger = true;
+            showAuthGateCard('Please sign in or sign up with Google to request an owner-reviewed quotation draft.');
+            return;
+        }
+        state.draftFormOpen = nextOpen;
         if (!dom.draftPanel) return;
         if (state.draftFormOpen) {
             prefillDraftFormFromContext();
@@ -284,11 +375,11 @@
         }
     }
 
-    async function ensureSessionInitialized() {
-        if (state.initialized && state.sessionId) return true;
+    async function ensureSessionInitialized({ forceResync = false } = {}) {
+        if (!forceResync && state.initialized && state.sessionId) return true;
         clearFallbackBanner();
         try {
-            const savedId = sessionStorage.getItem(STORAGE_SESSION_KEY) || '';
+            const savedId = state.sessionId || sessionStorage.getItem(STORAGE_SESSION_KEY) || '';
             let { res, data } = await postJsonWithCsrf('/api/chat/session', savedId ? { sessionId: savedId } : {});
             if ((res.status === 403 || res.status === 404) && savedId) {
                 sessionStorage.removeItem(STORAGE_SESSION_KEY);
@@ -300,20 +391,85 @@
             }
             state.initialized = true;
             state.sessionId = data.session.sessionId;
+            state.isAuthenticated = Boolean(data.authenticated);
             state.turnsUsed = Number(data.session.turnCount || 0);
             state.sessionMaxTurns = Number(data.session.sessionMaxTurns || state.ai?.sessionMaxTurns || 20);
+            state.capturedLead = data.session.capturedLead || null;
+            if (!state.clientName && data.session.capturedLead?.name && state.isAuthenticated) {
+                state.clientName = data.session.capturedLead.name;
+            }
             state.messages = Array.isArray(data.messages) ? data.messages : [];
+            if (data.estimate) {
+                state.lastEstimate = data.estimate;
+            }
             sessionStorage.setItem(STORAGE_SESSION_KEY, state.sessionId);
+            updateAuthSubtitle();
             updateStatusCounter();
             renderMessages();
             if (state.ai && !state.ai.configured) {
                 showFallbackBanner('AI responses are paused while configuration completes. You can still open our Estimator or WhatsApp studio.');
             }
-            return true;
+            return data;
         } catch {
             showFallbackBanner('Network issue initializing chat. Continue on our instant Estimator or WhatsApp studio.');
             return false;
         }
+    }
+
+    let postLoginPromise = null;
+
+    async function handlePostLoginChatUnlock() {
+        if (postLoginPromise) return postLoginPromise;
+        postLoginPromise = (async () => {
+            const prevAuth = state.isAuthenticated;
+            await refreshClientAuthAndCsrf();
+            if (!state.isAuthenticated) return;
+            if (prevAuth && state.unlockedSessionId === state.sessionId && state.sessionId) return;
+
+            hideAuthGateCard();
+            const sessionData = await ensureSessionInitialized({ forceResync: true });
+            state.unlockedSessionId = state.sessionId || '';
+            prefillDraftFormFromContext();
+
+            if (sessionData && sessionData.estimate && (!prevAuth || sessionData.promoted)) {
+                state.lastEstimate = sessionData.estimate;
+                state.messages.push({
+                    role: 'assistant',
+                    content: `Signed in${state.clientName ? ` as ${state.clientName}` : ''}. Here is your unlocked indicative pre-GST estimate for the project details you shared:`,
+                    language: 'en',
+                    estimate: sessionData.estimate
+                });
+                renderMessages();
+            }
+
+            if (state.pendingDraftTrigger) {
+                state.pendingDraftTrigger = false;
+                toggleDraftForm(true);
+                showUnlockedCard('Signed in cleanly. Confirm your details below and submit your owner-reviewed quotation draft.');
+            } else if (state.requiresAuthPrompt || state.lastGatedPrompt || sessionData?.estimate) {
+                showUnlockedCard(
+                    sessionData?.estimate
+                        ? 'Your estimate is unlocked above. Click below anytime to request a formal owner-reviewed quotation draft.'
+                        : 'Signed in with Google! Click below to unlock your quotation.'
+                );
+            }
+        })();
+        try {
+            return await postLoginPromise;
+        } finally {
+            postLoginPromise = null;
+        }
+    }
+
+    async function handleUnlockButtonClick() {
+        hideUnlockedCard();
+        if (state.lastEstimate) {
+            toggleDraftForm(true);
+            return;
+        }
+        const promptToRun = state.lastGatedPrompt || 'Please share the ballpark indicative cost range across Budget, Mid-Range, and Premium packages for a 2BHK and 3BHK in Anantapur.';
+        state.lastGatedPrompt = '';
+        await sendChatMessage(promptToRun);
     }
 
     async function sendChatMessage(rawText) {
@@ -325,6 +481,7 @@
         }
 
         clearFallbackBanner();
+        hideUnlockedCard();
         const ready = await ensureSessionInitialized();
         if (!ready) return;
 
@@ -343,10 +500,14 @@
             });
 
             if (res.ok && data.success) {
+                state.isAuthenticated = Boolean(data.authenticated);
                 if (data.session?.turnCount !== undefined) {
                     state.turnsUsed = Number(data.session.turnCount);
                 } else {
                     state.turnsUsed += 1;
+                }
+                if (data.session?.capturedLead) {
+                    state.capturedLead = data.session.capturedLead;
                 }
                 if (data.estimate) {
                     state.lastEstimate = data.estimate;
@@ -358,6 +519,15 @@
                     estimate: data.estimate || null,
                     draft: data.draft || null
                 });
+
+                if (data.requiresAuth && !state.isAuthenticated) {
+                    state.lastGatedPrompt = text;
+                    showAuthGateCard('Sign in or sign up with Google to unlock your indicative estimate and request a quotation draft.');
+                } else {
+                    hideAuthGateCard();
+                }
+
+                updateAuthSubtitle();
                 updateStatusCounter();
             } else {
                 const msg = data.error || 'AI concierge is temporarily unavailable. Continue on our Estimator or WhatsApp studio.';
@@ -375,6 +545,13 @@
     async function submitDraftRequest(event) {
         event.preventDefault();
         if (!dom.draftSubmitBtn) return;
+
+        if (!state.isAuthenticated) {
+            toggleDraftForm(false);
+            state.pendingDraftTrigger = true;
+            showAuthGateCard('Please sign in or sign up with Google to request your quotation draft.');
+            return;
+        }
 
         const ready = await ensureSessionInitialized();
         if (!ready) return;
@@ -403,6 +580,17 @@
                 notes: dom.draftNotes.value.trim()
             });
 
+            if (res.status === 401 || data.requiresAuth || data.code === 'AUTH_REQUIRED') {
+                state.isAuthenticated = false;
+                state.clientName = '';
+                updateAuthSubtitle();
+                await refreshClientAuthAndCsrf();
+                toggleDraftForm(false);
+                state.pendingDraftTrigger = true;
+                showAuthGateCard(data.message || 'Please sign in or sign up with Google to get your quotation.');
+                return;
+            }
+
             if (res.ok && data.success && data.draft) {
                 const d = data.draft;
                 const minText = Number(d.indicativeMin || 0).toLocaleString('en-IN');
@@ -414,6 +602,7 @@
                     draft: d
                 });
                 toggleDraftForm(false);
+                hideUnlockedCard();
                 renderMessages();
             } else if (res.status === 429) {
                 showFallbackBanner(data.error || 'Draft request limit reached for this session. Continue on our Estimator or WhatsApp.');
@@ -445,16 +634,26 @@
         dom.launcher?.classList.remove('cc-ai-hidden');
     }
 
-    function resetSessionOnAuthChange() {
+    async function resetSessionOnLogout() {
+        state.isAuthenticated = false;
+        state.clientName = '';
         state.csrfToken = '';
         state.sessionId = '';
         state.initialized = false;
         state.messages = [];
         state.turnsUsed = 0;
         state.lastEstimate = null;
+        state.capturedLead = null;
+        state.lastGatedPrompt = '';
+        state.pendingDraftTrigger = false;
+        state.requiresAuthPrompt = false;
         sessionStorage.removeItem(STORAGE_SESSION_KEY);
+        hideUnlockedCard();
+        hideAuthGateCard();
+        toggleDraftForm(false);
+        await refreshClientAuthAndCsrf();
+        renderMessages();
         if (state.isOpen) {
-            renderMessages();
             ensureSessionInitialized();
         }
     }
@@ -481,7 +680,10 @@
         const titleWrap = el('div');
         titleWrap.appendChild(el('p', 'cc-ai-eyebrow', 'Crown & Crest • Anantapur'));
         titleWrap.appendChild(el('h2', 'cc-ai-title', 'Design Concierge'));
-        titleWrap.appendChild(el('p', 'cc-ai-subtitle', 'English, తెలుగు & Tenglish • Indicative Guidance'));
+        const subtitle = el('p', 'cc-ai-subtitle', '');
+        dom.subtitle = subtitle;
+        updateAuthSubtitle();
+        titleWrap.appendChild(subtitle);
         header.appendChild(titleWrap);
 
         const hdrActions = el('div', 'cc-ai-header-actions');
@@ -513,6 +715,7 @@
             dom.quickChips.push(chip);
         });
         const draftChip = el('button', 'cc-ai-chip cc-ai-chip--accent', 'Request quote draft');
+        draftChip.id = 'ccChatRequestDraftBtn';
         draftChip.type = 'button';
         draftChip.addEventListener('click', () => toggleDraftForm());
         quickbar.appendChild(draftChip);
@@ -523,6 +726,49 @@
         const messagesBox = el('div', 'cc-ai-messages');
         dom.messagesBox = messagesBox;
         drawer.appendChild(messagesBox);
+
+        // Inline Google Sign-In Gate Card (hidden unless pricing/draft requires auth)
+        const authCard = el('div', 'cc-ai-auth-card cc-ai-hidden');
+        authCard.id = 'ccChatAuthCard';
+        authCard.appendChild(el('p', 'cc-ai-eyebrow', 'Sign In to Unlock Pricing'));
+        authCard.appendChild(el('h3', 'cc-ai-auth-title', 'Unlock Estimates & Quotations'));
+        const authCopy = el(
+            'p',
+            'cc-ai-auth-copy',
+            'Please sign in or sign up with Google to get your indicative estimate or quotation draft.'
+        );
+        dom.authCopy = authCopy;
+        authCard.appendChild(authCopy);
+        const authActions = el('div', 'cc-ai-auth-actions');
+        const googleBtn = el('button', 'cc-ai-primary-btn', 'Sign in / Sign up with Google');
+        googleBtn.id = 'ccChatGoogleAuthBtn';
+        googleBtn.type = 'button';
+        googleBtn.addEventListener('click', triggerGoogleAuthFlow);
+        authActions.appendChild(googleBtn);
+        authCard.appendChild(authActions);
+        dom.authCard = authCard;
+        drawer.appendChild(authCard);
+
+        // Post-Login Unlocked Quotation Card (hidden until Google Sign-In completes)
+        const unlockedCard = el('div', 'cc-ai-unlocked-card cc-ai-hidden');
+        unlockedCard.id = 'ccChatUnlockedCard';
+        unlockedCard.appendChild(el('p', 'cc-ai-eyebrow', 'Quotation Access Unlocked'));
+        const unlockedCopy = el(
+            'p',
+            'cc-ai-auth-copy',
+            'Signed in with Google! Click below to unlock your quotation.'
+        );
+        dom.unlockedCopy = unlockedCopy;
+        unlockedCard.appendChild(unlockedCopy);
+        const unlockedActions = el('div', 'cc-ai-auth-actions');
+        const unlockBtn = el('button', 'cc-ai-primary-btn', 'Unlock My Quotation');
+        unlockBtn.id = 'ccChatUnlockQuoteBtn';
+        unlockBtn.type = 'button';
+        unlockBtn.addEventListener('click', handleUnlockButtonClick);
+        unlockedActions.appendChild(unlockBtn);
+        unlockedCard.appendChild(unlockedActions);
+        dom.unlockedCard = unlockedCard;
+        drawer.appendChild(unlockedCard);
 
         // Fallback banner (hidden initially)
         const fallbackBox = el('div', 'cc-ai-fallback cc-ai-hidden');
@@ -651,7 +897,7 @@
         const textarea = el('textarea', 'cc-ai-textarea');
         textarea.rows = 2;
         textarea.maxLength = state.maxMessageChars;
-        textarea.placeholder = 'Ask about 2BHK cost, modular kitchen, or timelines...';
+        textarea.placeholder = 'Ask about scope, timelines, or sign in for estimates...';
         textarea.setAttribute('aria-label', 'Ask Crown & Crest Design Concierge');
         textarea.addEventListener('input', () => {
             updateStatusCounter();
@@ -695,11 +941,18 @@
             }
         });
 
+        window.addEventListener('cc:client-authenticated', () => {
+            handlePostLoginChatUnlock();
+        });
+
         if (typeof BroadcastChannel === 'function') {
             const ch = new BroadcastChannel('cc_auth_sync');
             ch.addEventListener('message', (event) => {
-                if (event.data?.scope === 'client') {
-                    resetSessionOnAuthChange();
+                if (event.data?.scope !== 'client') return;
+                if (event.data?.action === 'login') {
+                    handlePostLoginChatUnlock();
+                } else if (event.data?.action === 'logout') {
+                    resetSessionOnLogout();
                 }
             });
         }
@@ -707,6 +960,7 @@
         window.addEventListener('pageshow', (event) => {
             if (event.persisted) {
                 state.csrfToken = '';
+                refreshClientAuthAndCsrf();
             }
         });
 
@@ -722,12 +976,9 @@
             if (!data?.success || !data?.ai?.enabled) {
                 return;
             }
-            if (window.location.pathname.startsWith('/estimate')) {
-                const meRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
-                if (!meRes.ok) return;
-                const meData = await meRes.json().catch(() => ({}));
-                if (!meData?.authenticated) return;
-                if (meData.csrfToken) state.csrfToken = meData.csrfToken;
+            await refreshClientAuthAndCsrf();
+            if (window.location.pathname.startsWith('/estimate') && !state.isAuthenticated) {
+                return;
             }
             state.ai = data.ai;
             state.sessionMaxTurns = Number(data.ai.sessionMaxTurns || 20);

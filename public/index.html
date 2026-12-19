@@ -335,19 +335,19 @@
     </div>
 
     <!-- Login / Sign Up Gate Modal (Opens when clicking "Get Quotation") -->
-    <div id="quoteGateModal" class="hidden fixed inset-0 z-50 bg-[#1B1411]/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div id="quoteGateModal" class="hidden fixed inset-0 z-[70] bg-[#1B1411]/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-[#FFFCF7] border border-[#E2D9CB] max-w-md w-full max-h-[92svh] overflow-y-auto p-5 sm:p-8 space-y-5 shadow-2xl">
             <div class="flex items-start justify-between gap-3 border-b border-[#E2D9CB] pb-4">
                 <div>
-                    <p class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold">Project Details Saved</p>
-                    <h3 class="font-serif-editorial text-2xl sm:text-3xl text-[#2C221E] mt-0.5">
+                    <p id="gateModalKicker" class="text-[10px] uppercase tracking-[0.25em] text-[#9A7B48] font-semibold">Project Details Saved</p>
+                    <h3 id="gateModalTitle" class="font-serif-editorial text-2xl sm:text-3xl text-[#2C221E] mt-0.5">
                         Sign In or Sign Up to Get Quotation
                     </h3>
                 </div>
                 <button type="button" onclick="closeGateModal()" class="text-[#6B5D54] hover:text-[#2C221E] text-xl leading-none p-1">&times;</button>
             </div>
 
-            <p class="text-xs text-[#6B5D54] leading-relaxed">
+            <p id="gateModalDesc" class="text-xs text-[#6B5D54] leading-relaxed">
                 Your project requirements are ready. Sign in with Google or email below to unlock your estimated quotation immediately.
             </p>
 
@@ -620,15 +620,35 @@
             return brief;
         }
 
-        function openGateModal() {
+        let gateReturnToChat = false;
+
+        function openGateModal(options = {}) {
+            gateReturnToChat = Boolean(options && options.returnToChat);
+            const kickerEl = document.getElementById('gateModalKicker');
+            const titleEl = document.getElementById('gateModalTitle');
+            const descEl = document.getElementById('gateModalDesc');
+            if (gateReturnToChat) {
+                if (kickerEl) kickerEl.textContent = 'Design Concierge';
+                if (titleEl) titleEl.textContent = 'Sign In or Sign Up to Get Quotation';
+                if (descEl) descEl.textContent = 'Sign in with Google or email below to unlock your interior estimate and request an owner-reviewed quotation draft in the chat.';
+            } else {
+                if (kickerEl) kickerEl.textContent = 'Project Details Saved';
+                if (titleEl) titleEl.textContent = 'Sign In or Sign Up to Get Quotation';
+                if (descEl) descEl.textContent = 'Your project requirements are ready. Sign in with Google or email below to unlock your estimated quotation immediately.';
+            }
             document.getElementById('quoteGateModal').classList.remove('hidden');
         }
 
         function closeGateModal() {
+            gateReturnToChat = false;
             document.getElementById('quoteGateModal').classList.add('hidden');
             document.getElementById('gateAuthError').classList.add('hidden');
             document.getElementById('gateSwitchLogoutBtn').classList.add('hidden');
         }
+
+        window.addEventListener('cc:open-auth-gate', () => {
+            openGateModal({ returnToChat: true });
+        });
 
         function setGateAuthMode(mode) {
             gateAuthMode = mode;
@@ -704,6 +724,11 @@
                 isClientAuthenticated = true;
                 clientCsrfToken = data.csrfToken || '';
                 broadcastClientAuthSync('login');
+                window.dispatchEvent(new CustomEvent('cc:client-authenticated', { detail: { csrfToken: clientCsrfToken } }));
+                if (gateReturnToChat) {
+                    closeGateModal();
+                    return;
+                }
                 window.location.href = '/estimate';
             } catch (err) {
                 errEl.textContent = 'Network error during Google sign-in.';
@@ -790,6 +815,11 @@
                 isClientAuthenticated = true;
                 clientCsrfToken = data.csrfToken || '';
                 broadcastClientAuthSync('login');
+                window.dispatchEvent(new CustomEvent('cc:client-authenticated', { detail: { csrfToken: clientCsrfToken } }));
+                if (gateReturnToChat) {
+                    closeGateModal();
+                    return;
+                }
                 window.location.href = '/estimate';
             } catch {
                 errEl.textContent = 'Network error while signing in. Please try again.';
