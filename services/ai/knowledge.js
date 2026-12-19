@@ -52,9 +52,12 @@ const FORBIDDEN_OUTPUT_PATTERNS = [
     /\bcontingency\s*5\s*%\b/i,
     /\binternal\s*(?:cost|pricing|rate|margin)s?\b/i,
     /\bsupplier\s*(?:cost|rate)s?\b/i,
-    /\b(?:admin_password_hash|admin_pin|jwt_secret|mongo_uri|cloudinary_api_secret|ai_api_key)\b/i,
-    /\b(?:final|binding|guaranteed|confirmed|official|locked)\s+(?:quotation|quote|price|pricing|cost|bill|amount)\b/i
+    /\b(?:admin_password_hash|admin_pin|jwt_secret|mongo_uri|cloudinary_api_secret|ai_api_key)\b/i
 ];
+
+const COMMITMENT_QUOTE_REGEX = /\b(?:final|binding|guaranteed|confirmed|official|locked)\s+(?:quotation|quote|price|pricing|cost|bill|amount)\b/gi;
+const CLAUSE_DELIMITER_REGEX = /[.;:!?,\n—–]/;
+const NEGATED_DISCLAIMER_PREFIX_REGEX = /\b(?:not(?:\s+to\s+be\s+(?:taken|treated|considered)(?:\s+as)?)?|never|no|neither|nor|isn't|aren't|won't|cannot(?:\s+be)?)\s+(?:(?:considered|treated|taken)\s+(?:as\s+)?)?(?:(?:an?|any|our|your|the)\s+)?(?:(?:final|binding|guaranteed|confirmed|official|locked)\s+(?:(?:quotation|quote|price|pricing|cost|bill|amount)\s+(?:or|nor)\s+(?:(?:an?|any)\s+)?|(?:\/|or|nor)\s+))*(?:(?:final|binding|guaranteed|confirmed|official|locked)\s*\/\s*)?$/i;
 
 function stripControlText(value, { singleLine = false, maxLength = 800 } = {}) {
     if (typeof value !== 'string') return '';
@@ -130,9 +133,33 @@ function validateExtractedBrief(rawBrief, existingBrief = {}) {
     return base;
 }
 
+function getSameClausePrefix(text, index) {
+    const windowStart = Math.max(0, index - 120);
+    const slice = text.slice(windowStart, index);
+    let lastBreak = -1;
+    for (let i = slice.length - 1; i >= 0; i--) {
+        if (CLAUSE_DELIMITER_REGEX.test(slice[i])) {
+            lastBreak = i;
+            break;
+        }
+    }
+    return slice.slice(lastBreak + 1);
+}
+
 function containsForbiddenOutput(text) {
     if (typeof text !== 'string' || !text.trim()) return false;
-    return FORBIDDEN_OUTPUT_PATTERNS.some(re => re.test(text));
+    if (FORBIDDEN_OUTPUT_PATTERNS.some(re => re.test(text))) {
+        return true;
+    }
+    COMMITMENT_QUOTE_REGEX.lastIndex = 0;
+    let match;
+    while ((match = COMMITMENT_QUOTE_REGEX.exec(text)) !== null) {
+        const clausePrefix = getSameClausePrefix(text, match.index);
+        if (!NEGATED_DISCLAIMER_PREFIX_REGEX.test(clausePrefix)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function guardAssistantReply(rawReply, { estimate = null } = {}) {
