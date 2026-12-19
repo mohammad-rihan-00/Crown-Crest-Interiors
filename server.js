@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
+const { v2: cloudinary } = require('cloudinary');
 const path = require('path');
 const fs = require('fs');
 
@@ -56,6 +57,26 @@ const MONGO_URI = process.env.MONGO_URI || '';
 const MONGO_URI_STAGING = process.env.MONGO_URI_STAGING || '';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || '';
+
+const CLOUDINARY_CLOUD_NAME_REGEX = /^[a-z0-9][a-z0-9_-]{0,62}$/i;
+const RAW_CLOUDINARY_CLOUD_NAME = String(process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+const CLOUDINARY_CLOUD_NAME = CLOUDINARY_CLOUD_NAME_REGEX.test(RAW_CLOUDINARY_CLOUD_NAME) ? RAW_CLOUDINARY_CLOUD_NAME : '';
+const CLOUDINARY_API_KEY = String(process.env.CLOUDINARY_API_KEY || '').trim();
+const CLOUDINARY_API_SECRET = String(process.env.CLOUDINARY_API_SECRET || '').trim();
+const IS_CLOUDINARY_CONFIGURED = Boolean(CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET);
+const CLOUDINARY_ENV_FOLDER = IS_STAGING ? 'staging' : (IS_PRODUCTION ? 'production' : 'development');
+const CLOUDINARY_BASE_FOLDER = `crown-and-crest/${CLOUDINARY_ENV_FOLDER}`;
+const CLOUDINARY_CSP_SOURCE = CLOUDINARY_CLOUD_NAME ? `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/` : '';
+
+if (IS_CLOUDINARY_CONFIGURED) {
+    cloudinary.config({
+        cloud_name: CLOUDINARY_CLOUD_NAME,
+        api_key: CLOUDINARY_API_KEY,
+        api_secret: CLOUDINARY_API_SECRET,
+        secure: true
+    });
+    console.log(`☁️  Cloudinary Media Storage Enabled (folder root: ${CLOUDINARY_BASE_FOLDER})`);
+}
 // ==========================================
 
 function extractMongoDbName(uri) {
@@ -128,6 +149,7 @@ app.use(helmet({
                 "'self'",
                 'data:',
                 'blob:',
+                ...(CLOUDINARY_CSP_SOURCE ? [CLOUDINARY_CSP_SOURCE] : []),
                 'https://*.googleusercontent.com',
                 'https://www.googletagmanager.com',
                 'https://www.google-analytics.com',
@@ -469,6 +491,12 @@ const trackLookupLimiter = createRateLimiter({
     errorMessage: 'Too many project status lookups. Please try again later.'
 });
 
+const trackMediaLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: 120,
+    errorMessage: 'Too many site progress media requests. Please try again later.'
+});
+
 const ALLOWED_STATUSES = new Set(['New', 'Contacted', 'Quoted', 'Closed']);
 const ALLOWED_PORTFOLIO_CATEGORIES = new Set(['living', 'kitchen', 'bedroom', 'dining']);
 const ALLOWED_VISIT_SLOTS = new Set([
@@ -526,9 +554,285 @@ function buildTrackingPath(inquiryId, rawToken) {
 function toPublicAdminLead(doc) {
     const obj = doc && typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
     const hasTrackingToken = Boolean(obj.trackingTokenHash);
+    const hasCloudinaryFloorPlan = Boolean(obj.floorPlanPublicId);
+    const hasLegacyFloorPlan = typeof obj.floorPlanData === 'string' && /^data:/i.test(obj.floorPlanData.trim());
+    const hasFloorPlan = hasCloudinaryFloorPlan || hasLegacyFloorPlan;
+    const floorPlanAccessUrl = hasFloorPlan && obj.id ? `/api/admin/inquiries/${obj.id}/floorplan` : '';
+    const rawPhotos = Array.isArray(obj.progressPhotos) ? obj.progressPhotos : [];
+    const safePhotos = rawPhotos
+        .map((ph, idx) => serializeProgressPhoto(ph, { inquiryId: obj.id, index: idx, accessScope: 'admin' }))
+        .filter(Boolean);
+
     delete obj.trackingTokenHash;
     delete obj.__v;
+    delete obj.floorPlanPublicId;
+    delete obj.floorPlanDeliveryType;
+    delete obj.floorPlanFormat;
+
+    if (hasCloudinaryFloorPlan) {
+        obj.floorPlanData = floorPlanAccessUrl;
+    }
+    obj.hasFloorPlan = hasFloorPlan;
+    obj.floorPlanAccessUrl = floorPlanAccessUrl;
+    obj.progressPhotos = safePhotos;
     return { ...obj, hasTrackingToken };
+}
+
+function toPublicPortfolioItem(doc) {
+    const obj = doc && typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+    const safeUrl = signPortfolioImageUrl(obj);
+    delete obj.__v;
+    delete obj.imagePublicId;
+    delete obj.imageResourceType;
+    delete obj.imageDeliveryType;
+    return { ...obj, imageData: safeUrl };
+}
+
+function mimeToExtension(mime) {
+    if (mime === 'image/png') return 'png';
+    if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpg';
+    if (mime === 'image/webp') return 'webp';
+    if (mime === 'application/pdf') return 'pdf';
+    return '';
+}
+
+function uploadBufferToCloudinary({ buffer, mime, category, accessType = 'authenticated' }) {
+    if (!IS_CLOUDINARY_CONFIGURED) {
+        return Promise.reject(new Error('Cloudinary storage is not configured.'));
+    }
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+        return Promise.reject(new Error('Empty media buffer cannot be uploaded.'));
+    }
+    const resourceType = mime === 'application/pdf' ? 'raw' : 'image';
+    const ext = mimeToExtension(mime);
+    const randomStem = crypto.randomBytes(16).toString('hex');
+    const publicIdName = resourceType === 'raw' && ext ? `${randomStem}.${ext}` : randomStem;
+    const folder = `${CLOUDINARY_BASE_FOLDER}/${category}`;
+
+    return new Promise((resolve, reject) => {
+        const uploadOpts = {
+            folder,
+            public_id: publicIdName,
+            resource_type: resourceType,
+            type: accessType,
+            overwrite: false,
+            unique_filename: false
+        };
+        if (resourceType === 'image' && ext) {
+            uploadOpts.format = ext;
+        }
+        const stream = cloudinary.uploader.upload_stream(uploadOpts, (err, result) => {
+            if (err || !result || !result.public_id) {
+                return reject(new Error(err?.message || 'Cloudinary upload failed.'));
+            }
+            return resolve({
+                url: result.secure_url || '',
+                publicId: result.public_id,
+                resourceType: result.resource_type === 'raw' ? 'raw' : 'image',
+                deliveryType: accessType,
+                format: result.format || ext,
+                version: result.version || null,
+                mime
+            });
+        });
+        stream.end(buffer);
+    });
+}
+
+async function destroyCloudinaryAsset({ publicId, resourceType = 'image', type = 'authenticated' }) {
+    if (!IS_CLOUDINARY_CONFIGURED || !publicId) return { skipped: true };
+    const safeResourceType = resourceType === 'raw' ? 'raw' : 'image';
+    const safeDeliveryType = type === 'upload' ? 'upload' : (type === 'private' ? 'private' : 'authenticated');
+    try {
+        const res = await cloudinary.uploader.destroy(String(publicId), {
+            resource_type: safeResourceType,
+            type: safeDeliveryType,
+            invalidate: true
+        });
+        return { ok: true, result: res };
+    } catch (err) {
+        console.error(`[CLOUDINARY DESTROY ERROR] (${safeResourceType}/${safeDeliveryType}):`, err.message);
+        return { ok: false, error: err.message };
+    }
+}
+
+function serializeProgressPhoto(ph, { inquiryId, index, accessScope = 'track' } = {}) {
+    if (!ph || !inquiryId || !Number.isInteger(index) || index < 0) return null;
+    if (ph.publicId) {
+        if (!IS_CLOUDINARY_CONFIGURED) return null;
+        const proxyPath = accessScope === 'admin'
+            ? `/api/admin/inquiries/${encodeURIComponent(inquiryId)}/photos/${index}`
+            : `/api/track/${encodeURIComponent(inquiryId)}/photos/${index}`;
+        return {
+            photoIndex: index,
+            imageData: proxyPath,
+            caption: ph.caption || 'Site Update',
+            uploadedAt: ph.uploadedAt
+        };
+    }
+    if (typeof ph.imageData === 'string' && /^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(ph.imageData.trim())) {
+        return {
+            photoIndex: index,
+            imageData: ph.imageData.trim(),
+            caption: ph.caption || 'Site Update',
+            uploadedAt: ph.uploadedAt
+        };
+    }
+    return null;
+}
+
+function signPortfolioImageUrl(item) {
+    if (!item) return '';
+    if (item.imagePublicId) {
+        if (!CLOUDINARY_CLOUD_NAME) return '';
+        const expectedPrefix = `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/`;
+        if (typeof item.imageData === 'string' && item.imageData.startsWith(expectedPrefix)) {
+            return item.imageData;
+        }
+        return cloudinary.url(String(item.imagePublicId), {
+            resource_type: item.imageResourceType === 'raw' ? 'raw' : 'image',
+            type: item.imageDeliveryType === 'authenticated' ? 'authenticated' : 'upload',
+            sign_url: item.imageDeliveryType === 'authenticated',
+            secure: true
+        });
+    }
+    if (typeof item.imageData === 'string' && /^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(item.imageData.trim())) {
+        return item.imageData.trim();
+    }
+    return '';
+}
+
+function getSignedCloudinaryDownloadUrl({ publicId, resourceType = 'image', deliveryType = 'authenticated', format = '', attachment = true }, ttlSeconds = 120) {
+    if (!IS_CLOUDINARY_CONFIGURED || !publicId) return '';
+    const safeResourceType = resourceType === 'raw' ? 'raw' : 'image';
+    const safeFormat = safeResourceType === 'raw' ? '' : (format || '');
+    const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
+    return cloudinary.utils.private_download_url(String(publicId), safeFormat, {
+        resource_type: safeResourceType,
+        type: deliveryType === 'upload' ? 'upload' : 'authenticated',
+        attachment: Boolean(attachment),
+        expires_at: expiresAt
+    });
+}
+
+function detectImageMimeFromBuffer(buf) {
+    if (matchesMagicSignature('image/png', buf)) return 'image/png';
+    if (matchesMagicSignature('image/jpeg', buf)) return 'image/jpeg';
+    if (matchesMagicSignature('image/webp', buf)) return 'image/webp';
+    return '';
+}
+
+async function authenticateTrackerInquiry(req, projection) {
+    const code = String(req.params.id || '').trim().toUpperCase();
+    if (!REFERENCE_ID_REGEX.test(code)) {
+        return { ok: false, status: 400, error: 'Invalid project reference ID format.' };
+    }
+    const rawToken = String(req.get('x-tracking-token') || req.query?.token || '').trim();
+    if (!rawToken) {
+        return {
+            ok: false,
+            status: 401,
+            error: 'A valid project tracking link with access token is required.'
+        };
+    }
+    if (!TRACKING_TOKEN_REGEX.test(rawToken)) {
+        return { ok: false, status: 403, error: 'Invalid or expired project tracking link.' };
+    }
+
+    const project = await Inquiry.findOne({ id: code }, projection);
+    if (!project || !project.trackingTokenHash || !verifyTrackingTokenHash(rawToken, project.trackingTokenHash)) {
+        return { ok: false, status: 403, error: 'Invalid or expired project tracking link.' };
+    }
+    return { ok: true, code, project };
+}
+
+async function fetchUpstreamCloudinaryBuffer(signedUrl, assetLabel) {
+    let upstream;
+    try {
+        upstream = await fetch(signedUrl);
+    } catch {
+        return { ok: false, status: 502, error: `Could not reach cloud storage for ${assetLabel}.` };
+    }
+    if (upstream.status === 404) {
+        return { ok: false, status: 404, error: `${assetLabel} not found in cloud storage.` };
+    }
+    if (!upstream.ok) {
+        return { ok: false, status: 502, error: `Could not retrieve ${assetLabel} from cloud storage.` };
+    }
+    try {
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        return {
+            ok: true,
+            buffer,
+            contentType: String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+        };
+    } catch {
+        return { ok: false, status: 502, error: `Interrupted transfer reading ${assetLabel} from cloud storage.` };
+    }
+}
+
+async function streamProgressPhotoResponse(res, project, photoIndexParam) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const indexStr = String(photoIndexParam || '').trim();
+    if (!/^\d{1,4}$/.test(indexStr)) {
+        return res.status(400).json({ success: false, error: 'Invalid site photo index.' });
+    }
+    const photoIdx = Number(indexStr);
+    const photos = Array.isArray(project?.progressPhotos) ? project.progressPhotos : [];
+    const photo = photos[photoIdx];
+    if (!photo || (!photo.publicId && !photo.imageData)) {
+        return res.status(404).json({ success: false, error: 'Site progress photo not found.' });
+    }
+
+    if (photo.publicId) {
+        if (!IS_CLOUDINARY_CONFIGURED) {
+            return res.status(503).json({ success: false, error: 'Cloud media storage is not configured.' });
+        }
+        const signedUrl = getSignedCloudinaryDownloadUrl({
+            publicId: photo.publicId,
+            resourceType: photo.resourceType || 'image',
+            deliveryType: photo.deliveryType || 'authenticated',
+            format: photo.format || '',
+            attachment: false
+        }, 60);
+        if (!signedUrl) {
+            return res.status(500).json({ success: false, error: 'Could not prepare site progress photo download.' });
+        }
+
+        const fetched = await fetchUpstreamCloudinaryBuffer(signedUrl, 'site progress photo');
+        if (!fetched.ok) {
+            return res.status(fetched.status).json({ success: false, error: fetched.error });
+        }
+
+        const fileBuf = fetched.buffer;
+        const magicMime = detectImageMimeFromBuffer(fileBuf);
+        const resolvedMime = magicMime || (ALLOWED_IMAGE_MIMES.has(fetched.contentType) ? fetched.contentType : '');
+        if (!resolvedMime || !matchesMagicSignature(resolvedMime, fileBuf)) {
+            return res.status(502).json({ success: false, error: 'Retrieved cloud photo did not match an allowed image format.' });
+        }
+
+        const ext = mimeToExtension(resolvedMime) || 'jpg';
+        res.setHeader('Content-Type', resolvedMime);
+        res.setHeader('Content-Disposition', `inline; filename="progress-${project.id}-${photoIdx}.${ext}"`);
+        return res.status(200).send(fileBuf);
+    }
+
+    const legacyCheck = validateBinaryDataUri(photo.imageData, {
+        allowedMimes: ALLOWED_IMAGE_MIMES,
+        maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+        label: 'Progress photo'
+    });
+    if (!legacyCheck.ok || !legacyCheck.buffer) {
+        return res.status(404).json({ success: false, error: 'Site progress photo payload is invalid or unavailable.' });
+    }
+    const ext = mimeToExtension(legacyCheck.mime) || 'jpg';
+    res.setHeader('Content-Type', legacyCheck.mime);
+    res.setHeader('Content-Disposition', `inline; filename="progress-${project.id}-${photoIdx}.${ext}"`);
+    return res.status(200).send(legacyCheck.buffer);
 }
 
 function stripHeaderControlChars(str) {
@@ -607,7 +911,7 @@ function matchesMagicSignature(declaredMime, buf) {
 
 function validateBinaryDataUri(dataUri, { allowedMimes, maxBytes, label = 'File' }) {
     if (dataUri === undefined || dataUri === null || dataUri === '') {
-        return { ok: true, value: '' };
+        return { ok: true, value: '', mime: '', buffer: null };
     }
     if (typeof dataUri !== 'string') {
         return { ok: false, error: `${label} payload is invalid.` };
@@ -632,7 +936,7 @@ function validateBinaryDataUri(dataUri, { allowedMimes, maxBytes, label = 'File'
     if (!matchesMagicSignature(declaredMime, decoded)) {
         return { ok: false, error: `${label} file signature does not match an allowed file format.` };
     }
-    return { ok: true, value: `data:${declaredMime};base64,${base64Body}` };
+    return { ok: true, value: `data:${declaredMime};base64,${base64Body}`, mime: declaredMime, buffer: decoded };
 }
 
 const standardJsonParser = express.json({ limit: '256kb' });
@@ -721,12 +1025,23 @@ const inquirySchema = new mongoose.Schema({
     notes: { type: String, default: '' },
     floorPlanName: { type: String, default: '' },
     floorPlanData: { type: String, default: '' },
+    floorPlanPublicId: { type: String, default: '' },
+    floorPlanResourceType: { type: String, default: '' },
+    floorPlanDeliveryType: { type: String, default: '' },
+    floorPlanFormat: { type: String, default: '' },
+    floorPlanMime: { type: String, default: '' },
     milestoneStage: { type: Number, default: 1 },
     trackingTokenHash: { type: String, default: '' },
     trackingTokenIssuedAt: { type: Date, default: null },
     progressPhotos: [
         {
             imageData: String,
+            publicId: String,
+            resourceType: String,
+            deliveryType: String,
+            format: String,
+            mime: String,
+            version: Number,
             caption: String,
             uploadedAt: { type: Date, default: Date.now }
         }
@@ -743,6 +1058,9 @@ const portfolioSchema = new mongoose.Schema({
     description: { type: String, required: true, trim: true },
     specs: { type: String, default: '' },
     imageData: { type: String, default: '' },
+    imagePublicId: { type: String, default: '' },
+    imageResourceType: { type: String, default: '' },
+    imageDeliveryType: { type: String, default: '' },
     createdAt: { type: Date, default: Date.now }
 });
 
@@ -1157,6 +1475,11 @@ function requireAdminAuth(req, res, next) {
     next();
 }
 
+// Public Non-Secret Runtime Config
+app.get('/api/config/public', (req, res) => {
+    res.json({ success: true, cloudinaryCloudName: CLOUDINARY_CLOUD_NAME });
+});
+
 // Admin Session Status (sole initializer/refresher of admin anonymous & session CSRF state)
 app.get('/api/admin/me', (req, res) => {
     const rawToken = req.cookies?.[ADMIN_SESSION_COOKIE] || '';
@@ -1178,7 +1501,8 @@ app.get('/api/admin/me', (req, res) => {
         );
         return res.status(401).json({
             authenticated: false,
-            adminCsrfToken
+            adminCsrfToken,
+            cloudinaryCloudName: CLOUDINARY_CLOUD_NAME
         });
     }
     const adminCsrfToken = getOrIssueCsrfForBinding(
@@ -1188,7 +1512,7 @@ app.get('/api/admin/me', (req, res) => {
         ADMIN_CSRF_COOKIE,
         adminCsrfCookieOpts()
     );
-    return res.json({ authenticated: true, adminCsrfToken });
+    return res.json({ authenticated: true, adminCsrfToken, cloudinaryCloudName: CLOUDINARY_CLOUD_NAME });
 });
 
 // 2A. ADMIN LOGIN (Bcrypt-verified + Rate-limited -> HttpOnly Cookie + Rotated Admin CSRF)
@@ -1228,9 +1552,95 @@ app.get('/api/admin/inquiries', requireAdminAuth, async (req, res) => {
     try {
         const inquiries = await Inquiry.find().sort({ submittedAt: -1 });
         const safeLeads = inquiries.map(toPublicAdminLead);
-        res.json({ success: true, total: safeLeads.length, leads: safeLeads });
+        res.json({ success: true, total: safeLeads.length, leads: safeLeads, cloudinaryCloudName: CLOUDINARY_CLOUD_NAME });
     } catch (err) {
         res.status(500).json({ success: false, error: 'Database error' });
+    }
+});
+
+// 2B. ADMIN API: Authenticated private floor-plan download (streams Cloudinary signed download or legacy Base64)
+app.get('/api/admin/inquiries/:id/floorplan', requireAdminAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    try {
+        const inquiryId = String(req.params.id || '').trim().toUpperCase();
+        if (!REFERENCE_ID_REGEX.test(inquiryId)) {
+            return res.status(400).json({ success: false, error: 'Invalid inquiry ID format.' });
+        }
+
+        const lead = await Inquiry.findOne({ id: inquiryId });
+        if (!lead || (!lead.floorPlanPublicId && !lead.floorPlanData)) {
+            return res.status(404).json({ success: false, error: 'Floor plan not found for this inquiry.' });
+        }
+
+        const safeFileName = sanitizeFilename(lead.floorPlanName || `${inquiryId}-floorplan`) || `${inquiryId}-floorplan`;
+
+        if (lead.floorPlanPublicId) {
+            if (!IS_CLOUDINARY_CONFIGURED) {
+                return res.status(503).json({ success: false, error: 'Cloud media storage is not configured.' });
+            }
+            const signedUrl = getSignedCloudinaryDownloadUrl({
+                publicId: lead.floorPlanPublicId,
+                resourceType: lead.floorPlanResourceType || 'image',
+                deliveryType: lead.floorPlanDeliveryType || 'authenticated',
+                format: lead.floorPlanFormat || '',
+                attachment: true
+            }, 120);
+            if (!signedUrl) {
+                return res.status(500).json({ success: false, error: 'Could not prepare signed floor-plan download.' });
+            }
+            const fetched = await fetchUpstreamCloudinaryBuffer(signedUrl, 'floor plan');
+            if (!fetched.ok) {
+                return res.status(fetched.status).json({ success: false, error: fetched.error });
+            }
+            const contentType = lead.floorPlanMime || fetched.contentType || 'application/octet-stream';
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Content-Disposition', `attachment; filename="${safeFileName.replace(/"/g, '')}"`);
+            return res.status(200).send(fetched.buffer);
+        }
+
+        const legacyCheck = validateBinaryDataUri(lead.floorPlanData, {
+            allowedMimes: ALLOWED_FLOORPLAN_MIMES,
+            maxBytes: MAX_FLOORPLAN_BYTES,
+            label: 'Floor plan'
+        });
+        if (!legacyCheck.ok || !legacyCheck.buffer) {
+            return res.status(404).json({ success: false, error: 'Floor plan payload is invalid or unavailable.' });
+        }
+        res.setHeader('Content-Type', legacyCheck.mime);
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFileName.replace(/"/g, '')}"`);
+        return res.status(200).send(legacyCheck.buffer);
+    } catch (err) {
+        console.error('[FLOORPLAN DOWNLOAD ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not retrieve floor plan.' });
+    }
+});
+
+// 2C. ADMIN API: Authenticated site progress photo proxy (streams short-lived Cloudinary asset or legacy Base64)
+app.get('/api/admin/inquiries/:id/photos/:index', requireAdminAuth, async (req, res) => {
+    try {
+        const inquiryId = String(req.params.id || '').trim().toUpperCase();
+        if (!REFERENCE_ID_REGEX.test(inquiryId)) {
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Referrer-Policy', 'no-referrer');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            return res.status(400).json({ success: false, error: 'Invalid inquiry ID format.' });
+        }
+        const project = await Inquiry.findOne({ id: inquiryId }, { _id: 0, id: 1, progressPhotos: 1 });
+        if (!project) {
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Referrer-Policy', 'no-referrer');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+        }
+        return await streamProgressPhotoResponse(res, project, req.params.index);
+    } catch (err) {
+        console.error('[ADMIN PROGRESS PHOTO ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not retrieve site progress photo.' });
     }
 });
 
@@ -1262,6 +1672,7 @@ app.patch('/api/admin/inquiries/:id', requireAdminAuth, requireTrustedOrigin, re
 
 // 3B. ADMIN API: Update project milestone stage & optional progress photo
 app.patch('/api/admin/inquiries/:id/milestone', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), largeUploadJsonParser, async (req, res) => {
+    let uploadedProgressAsset = null;
     try {
         const inquiryId = String(req.params.id || '').trim().toUpperCase();
         if (!REFERENCE_ID_REGEX.test(inquiryId)) {
@@ -1296,12 +1707,39 @@ app.patch('/api/admin/inquiries/:id/milestone', requireAdminAuth, requireTrusted
             if (!captionCheck.ok) {
                 return res.status(400).json({ success: false, error: captionCheck.error });
             }
+
+            const existing = await Inquiry.exists({ id: inquiryId });
+            if (!existing) {
+                return res.status(404).json({ success: false, error: 'Project not found.' });
+            }
+
+            if (IS_CLOUDINARY_CONFIGURED && photoCheck.buffer) {
+                uploadedProgressAsset = await uploadBufferToCloudinary({
+                    buffer: photoCheck.buffer,
+                    mime: photoCheck.mime,
+                    category: 'progress',
+                    accessType: 'authenticated'
+                });
+            }
+
             updateOps.$push = {
-                progressPhotos: {
-                    imageData: photoCheck.value,
-                    caption: captionCheck.value || 'Site Progress Update',
-                    uploadedAt: new Date()
-                }
+                progressPhotos: uploadedProgressAsset
+                    ? {
+                        imageData: '',
+                        publicId: uploadedProgressAsset.publicId,
+                        resourceType: uploadedProgressAsset.resourceType,
+                        deliveryType: uploadedProgressAsset.deliveryType,
+                        format: uploadedProgressAsset.format,
+                        mime: uploadedProgressAsset.mime,
+                        version: uploadedProgressAsset.version,
+                        caption: captionCheck.value || 'Site Progress Update',
+                        uploadedAt: new Date()
+                    }
+                    : {
+                        imageData: photoCheck.value,
+                        caption: captionCheck.value || 'Site Progress Update',
+                        uploadedAt: new Date()
+                    }
             };
         }
 
@@ -1310,9 +1748,25 @@ app.patch('/api/admin/inquiries/:id/milestone', requireAdminAuth, requireTrusted
         }
 
         const updated = await Inquiry.findOneAndUpdate({ id: inquiryId }, updateOps, { new: true });
-        if (!updated) return res.status(404).json({ success: false, error: 'Project not found.' });
-        res.json({ success: true, lead: toPublicAdminLead(updated) });
+        if (!updated) {
+            if (uploadedProgressAsset) {
+                await destroyCloudinaryAsset({
+                    publicId: uploadedProgressAsset.publicId,
+                    resourceType: uploadedProgressAsset.resourceType,
+                    type: uploadedProgressAsset.deliveryType
+                });
+            }
+            return res.status(404).json({ success: false, error: 'Project not found.' });
+        }
+        res.json({ success: true, lead: toPublicAdminLead(updated), cloudinaryCloudName: CLOUDINARY_CLOUD_NAME });
     } catch (err) {
+        if (uploadedProgressAsset) {
+            await destroyCloudinaryAsset({
+                publicId: uploadedProgressAsset.publicId,
+                resourceType: uploadedProgressAsset.resourceType,
+                type: uploadedProgressAsset.deliveryType
+            });
+        }
         console.error('[MILESTONE UPDATE ERROR]:', err.message);
         res.status(500).json({ success: false, error: 'Could not update milestone.' });
     }
@@ -1357,52 +1811,39 @@ app.get('/api/track/:id', trackLookupLimiter, async (req, res) => {
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Referrer-Policy', 'no-referrer');
     try {
-        const code = String(req.params.id || '').trim().toUpperCase();
-        if (!REFERENCE_ID_REGEX.test(code)) {
-            return res.status(400).json({ success: false, error: 'Invalid project reference ID format.' });
-        }
-        const rawToken = String(req.get('x-tracking-token') || req.query?.token || '').trim();
-        if (!rawToken) {
-            return res.status(401).json({
-                success: false,
-                error: 'A valid project tracking link with access token is required.'
-            });
-        }
-        if (!TRACKING_TOKEN_REGEX.test(rawToken)) {
-            return res.status(403).json({ success: false, error: 'Invalid or expired project tracking link.' });
-        }
-
-        const project = await Inquiry.findOne(
-            { id: code },
-            {
-                _id: 0,
-                id: 1,
-                location: 1,
-                spaceType: 1,
-                status: 1,
-                milestoneStage: 1,
-                submittedAt: 1,
-                'progressPhotos.imageData': 1,
-                'progressPhotos.caption': 1,
-                'progressPhotos.uploadedAt': 1,
-                trackingTokenHash: 1
-            }
-        );
-
-        if (!project || !project.trackingTokenHash || !verifyTrackingTokenHash(rawToken, project.trackingTokenHash)) {
-            return res.status(403).json({ success: false, error: 'Invalid or expired project tracking link.' });
+        const auth = await authenticateTrackerInquiry(req, {
+            _id: 0,
+            id: 1,
+            location: 1,
+            spaceType: 1,
+            status: 1,
+            milestoneStage: 1,
+            submittedAt: 1,
+            'progressPhotos.imageData': 1,
+            'progressPhotos.publicId': 1,
+            'progressPhotos.resourceType': 1,
+            'progressPhotos.deliveryType': 1,
+            'progressPhotos.format': 1,
+            'progressPhotos.mime': 1,
+            'progressPhotos.version': 1,
+            'progressPhotos.caption': 1,
+            'progressPhotos.uploadedAt': 1,
+            trackingTokenHash: 1
+        });
+        if (!auth.ok) {
+            return res.status(auth.status).json({ success: false, error: auth.error });
         }
 
+        const { project } = auth;
         const safePhotos = Array.isArray(project.progressPhotos)
-            ? project.progressPhotos.map(ph => ({
-                imageData: ph.imageData,
-                caption: ph.caption || 'Site Update',
-                uploadedAt: ph.uploadedAt
-            }))
+            ? project.progressPhotos
+                .map((ph, idx) => serializeProgressPhoto(ph, { inquiryId: project.id, index: idx, accessScope: 'track' }))
+                .filter(Boolean)
             : [];
 
         return res.json({
             success: true,
+            cloudinaryCloudName: CLOUDINARY_CLOUD_NAME,
             project: {
                 id: project.id,
                 location: project.location || 'Anantapur',
@@ -1419,11 +1860,38 @@ app.get('/api/track/:id', trackLookupLimiter, async (req, res) => {
     }
 });
 
+// Token-Gated Client Site Progress Photo Proxy (reuses tracker SHA-256 token verification; short-lived server-side signed fetch)
+app.get('/api/track/:id/photos/:index', trackMediaLimiter, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    try {
+        const auth = await authenticateTrackerInquiry(req, {
+            _id: 0,
+            id: 1,
+            trackingTokenHash: 1,
+            progressPhotos: 1
+        });
+        if (!auth.ok) {
+            return res.status(auth.status).json({ success: false, error: auth.error });
+        }
+        return await streamProgressPhotoResponse(res, auth.project, req.params.index);
+    } catch (err) {
+        console.error('[TRACK PHOTO PROXY ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Unable to retrieve site progress photo.' });
+    }
+});
+
 // Public Portfolio List
 app.get('/api/portfolio', async (req, res) => {
     try {
         const items = await PortfolioItem.find().sort({ createdAt: -1 });
-        res.json({ success: true, items });
+        res.json({
+            success: true,
+            cloudinaryCloudName: CLOUDINARY_CLOUD_NAME,
+            items: items.map(toPublicPortfolioItem)
+        });
     } catch (err) {
         console.error('[PORTFOLIO FETCH ERROR]:', err.message);
         res.status(500).json({ success: false, error: 'Database error' });
@@ -1432,6 +1900,7 @@ app.get('/api/portfolio', async (req, res) => {
 
 // Admin: Add Portfolio Project / 3D Render
 app.post('/api/admin/portfolio', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), largeUploadJsonParser, async (req, res) => {
+    let uploadedPortfolioAsset = null;
     try {
         const { title, category, dimensions, description, specs, imageData } = req.body;
 
@@ -1459,6 +1928,15 @@ app.post('/api/admin/portfolio', requireAdminAuth, requireTrustedOrigin, require
         });
         if (!imgCheck.ok) return res.status(400).json({ success: false, error: imgCheck.error });
 
+        if (IS_CLOUDINARY_CONFIGURED && imgCheck.buffer) {
+            uploadedPortfolioAsset = await uploadBufferToCloudinary({
+                buffer: imgCheck.buffer,
+                mime: imgCheck.mime,
+                category: 'portfolio',
+                accessType: 'upload'
+            });
+        }
+
         const item = await PortfolioItem.create({
             id: generateReferenceId('PR'),
             title: titleCheck.value,
@@ -1466,10 +1944,20 @@ app.post('/api/admin/portfolio', requireAdminAuth, requireTrustedOrigin, require
             dimensions: dimCheck.value,
             description: descCheck.value,
             specs: specsCheck.value,
-            imageData: imgCheck.value
+            imageData: uploadedPortfolioAsset ? uploadedPortfolioAsset.url : imgCheck.value,
+            imagePublicId: uploadedPortfolioAsset ? uploadedPortfolioAsset.publicId : '',
+            imageResourceType: uploadedPortfolioAsset ? uploadedPortfolioAsset.resourceType : '',
+            imageDeliveryType: uploadedPortfolioAsset ? uploadedPortfolioAsset.deliveryType : ''
         });
-        res.status(201).json({ success: true, item });
+        res.status(201).json({ success: true, item: toPublicPortfolioItem(item), cloudinaryCloudName: CLOUDINARY_CLOUD_NAME });
     } catch (err) {
+        if (uploadedPortfolioAsset) {
+            await destroyCloudinaryAsset({
+                publicId: uploadedPortfolioAsset.publicId,
+                resourceType: uploadedPortfolioAsset.resourceType,
+                type: uploadedPortfolioAsset.deliveryType
+            });
+        }
         console.error('[PORTFOLIO ADD ERROR]:', err.message);
         res.status(500).json({ success: false, error: 'Could not save portfolio item.' });
     }
@@ -1486,6 +1974,13 @@ app.delete('/api/admin/portfolio/:id', requireAdminAuth, requireTrustedOrigin, r
         if (!deleted) {
             return res.status(404).json({ success: false, error: 'Portfolio item not found.' });
         }
+        if (deleted.imagePublicId) {
+            await destroyCloudinaryAsset({
+                publicId: deleted.imagePublicId,
+                resourceType: deleted.imageResourceType || 'image',
+                type: deleted.imageDeliveryType || 'upload'
+            });
+        }
         res.json({ success: true });
     } catch (err) {
         console.error('[PORTFOLIO DELETE ERROR]:', err.message);
@@ -1493,7 +1988,7 @@ app.delete('/api/admin/portfolio/:id', requireAdminAuth, requireTrustedOrigin, r
     }
 });
 
-// 4. ADMIN API: Delete lead
+// 4. ADMIN API: Delete lead (also destroys associated Cloudinary assets explicitly by resource_type/type)
 app.delete('/api/admin/inquiries/:id', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), async (req, res) => {
     try {
         const inquiryId = String(req.params.id || '').trim().toUpperCase();
@@ -1503,6 +1998,24 @@ app.delete('/api/admin/inquiries/:id', requireAdminAuth, requireTrustedOrigin, r
         const deleted = await Inquiry.findOneAndDelete({ id: inquiryId });
         if (!deleted) {
             return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+        }
+        if (deleted.floorPlanPublicId) {
+            await destroyCloudinaryAsset({
+                publicId: deleted.floorPlanPublicId,
+                resourceType: deleted.floorPlanResourceType || 'image',
+                type: deleted.floorPlanDeliveryType || 'authenticated'
+            });
+        }
+        if (Array.isArray(deleted.progressPhotos)) {
+            for (const ph of deleted.progressPhotos) {
+                if (ph && ph.publicId) {
+                    await destroyCloudinaryAsset({
+                        publicId: ph.publicId,
+                        resourceType: ph.resourceType || 'image',
+                        type: ph.deliveryType || 'authenticated'
+                    });
+                }
+            }
         }
         res.json({ success: true });
     } catch (err) {
@@ -1616,6 +2129,7 @@ app.post('/api/auth/google', authLimiter, requireTrustedOrigin, rejectIfClientAu
 
 // Send exact quotation request after estimation (Client cookie + CSRF protected; auth before 7MB parse)
 app.post('/api/quotations/exact-request', leadWriteLimiter, requireClientAuth, requireTrustedOrigin, requireSignedCsrf('client'), largeUploadJsonParser, async (req, res) => {
+    let uploadedFloorPlan = null;
     try {
         const {
             phone,
@@ -1695,6 +2209,15 @@ app.post('/api/quotations/exact-request', leadWriteLimiter, requireClientAuth, r
 
         const safeFloorPlanName = sanitizeFilename(floorPlanName);
 
+        if (IS_CLOUDINARY_CONFIGURED && floorPlanCheck.buffer) {
+            uploadedFloorPlan = await uploadBufferToCloudinary({
+                buffer: floorPlanCheck.buffer,
+                mime: floorPlanCheck.mime,
+                category: 'floorplans',
+                accessType: 'authenticated'
+            });
+        }
+
         const workSummary = sanitizedWorkTypes.length
             ? sanitizedWorkTypes.join(', ')
             : 'General Interior Scope';
@@ -1716,7 +2239,12 @@ app.post('/api/quotations/exact-request', leadWriteLimiter, requireClientAuth, r
                 .filter(Boolean)
                 .join(' | '),
             floorPlanName: safeFloorPlanName,
-            floorPlanData: floorPlanCheck.value,
+            floorPlanData: uploadedFloorPlan ? '' : floorPlanCheck.value,
+            floorPlanPublicId: uploadedFloorPlan ? uploadedFloorPlan.publicId : '',
+            floorPlanResourceType: uploadedFloorPlan ? uploadedFloorPlan.resourceType : '',
+            floorPlanDeliveryType: uploadedFloorPlan ? uploadedFloorPlan.deliveryType : '',
+            floorPlanFormat: uploadedFloorPlan ? uploadedFloorPlan.format : '',
+            floorPlanMime: floorPlanCheck.mime || '',
             trackingTokenHash,
             trackingTokenIssuedAt
         });
@@ -1757,6 +2285,13 @@ app.post('/api/quotations/exact-request', leadWriteLimiter, requireClientAuth, r
             message: 'Exact quotation request recorded.'
         });
     } catch (err) {
+        if (uploadedFloorPlan) {
+            await destroyCloudinaryAsset({
+                publicId: uploadedFloorPlan.publicId,
+                resourceType: uploadedFloorPlan.resourceType,
+                type: uploadedFloorPlan.deliveryType
+            });
+        }
         console.error('[EXACT QUOTE ERROR]:', err.message);
         res.status(500).json({ success: false, error: 'Could not submit exact quotation request.' });
     }

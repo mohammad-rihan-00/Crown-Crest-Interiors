@@ -216,6 +216,7 @@
     <script>
         let isAdminAuthenticated = false;
         let adminCsrfToken = '';
+        let cloudinaryCloudName = '';
         let allLeads = [];
         let adminSyncInFlight = null;
         let lastAdminSyncAt = 0;
@@ -247,9 +248,47 @@
             banner.classList.add('hidden');
         }
 
+        function sanitizeCloudinaryCloudName(value) {
+            const raw = String(value || '').trim();
+            return /^[a-z0-9][a-z0-9_-]{0,62}$/i.test(raw) ? raw : '';
+        }
+
+        function setCloudinaryCloudName(value) {
+            if (value !== undefined && value !== null) {
+                cloudinaryCloudName = sanitizeCloudinaryCloudName(value);
+            }
+        }
+
+        function sanitizeCloudinaryUrl(url, { allowRaw = false } = {}) {
+            if (!cloudinaryCloudName) return '';
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            try {
+                const parsed = new URL(raw);
+                if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return '';
+                if (parsed.username || parsed.password || parsed.port) return '';
+                if (parsed.pathname.includes('..')) return '';
+                const escapedCloud = cloudinaryCloudName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const pattern = allowRaw
+                    ? new RegExp(`^/${escapedCloud}/(?:image|raw)/(?:upload|authenticated|private)/(?:s--[A-Za-z0-9_-]+--/)?(?:v\\d+/)?[A-Za-z0-9._/-]+$`)
+                    : new RegExp(`^/${escapedCloud}/image/(?:upload|authenticated|private)/(?:s--[A-Za-z0-9_-]+--/)?(?:v\\d+/)?[A-Za-z0-9._/-]+$`);
+                if (!pattern.test(parsed.pathname)) return '';
+                const blockedExts = allowRaw
+                    ? /\.(?:svg|html?|xhtml|js|mjs)$/i
+                    : /\.(?:svg|html?|xhtml|js|mjs|pdf)$/i;
+                if (blockedExts.test(parsed.pathname)) return '';
+                return parsed.href;
+            } catch {
+                return '';
+            }
+        }
+
         function sanitizeFloorPlanUrl(url) {
             const raw = String(url || '').trim();
             if (!raw) return '';
+            if (/^\/api\/admin\/inquiries\/CC-\d{6}\/floorplan$/.test(raw)) {
+                return raw;
+            }
             if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
                 return raw;
             }
@@ -259,19 +298,22 @@
             if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) {
                 return raw;
             }
-            return '';
+            return sanitizeCloudinaryUrl(raw, { allowRaw: true });
         }
 
         function sanitizeImageUrl(url) {
             const raw = String(url || '').trim();
             if (!raw) return '';
+            if (/^\/api\/admin\/inquiries\/CC-\d{6}\/photos\/\d{1,4}$/.test(raw)) {
+                return raw;
+            }
             if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
                 return raw;
             }
             if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) {
                 return raw;
             }
-            return '';
+            return sanitizeCloudinaryUrl(raw, { allowRaw: false });
         }
 
         function sanitizeAvatarUrl(url) {
@@ -349,6 +391,7 @@
                 try {
                     const res = await fetch('/api/admin/me', { credentials: 'same-origin' });
                     const data = await res.json().catch(() => ({}));
+                    setCloudinaryCloudName(data.cloudinaryCloudName);
                     if (res.ok && data.authenticated) {
                         isAdminAuthenticated = true;
                         adminCsrfToken = data.adminCsrfToken || '';
@@ -602,6 +645,7 @@
                 return;
             }
             allLeads = result.data.leads || [];
+            setCloudinaryCloudName(result.data.cloudinaryCloudName);
             renderLeads();
         }
 
@@ -855,8 +899,9 @@
                 uploadLabel.appendChild(fileInput);
                 actions.appendChild(uploadLabel);
 
-                if (lead.floorPlanData) {
-                    const safeFloorUrl = sanitizeFloorPlanUrl(lead.floorPlanData);
+                const floorSource = lead.floorPlanData || lead.floorPlanAccessUrl || '';
+                if (floorSource) {
+                    const safeFloorUrl = sanitizeFloorPlanUrl(floorSource);
                     if (safeFloorUrl) {
                         const fpLink = createEl(
                             'a',
@@ -1420,6 +1465,7 @@
                     return;
                 }
                 adminPortfolio = data.items || [];
+                setCloudinaryCloudName(data.cloudinaryCloudName);
                 renderAdminPortfolio();
             } catch {
                 showAdminNotice('Network error while loading portfolio showcase items.', 'error');

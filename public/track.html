@@ -113,9 +113,27 @@
             { num: 5, title: '05 Handover' }
         ];
 
+        let activePhotoObjectUrls = [];
+
+        function revokeActivePhotoUrls() {
+            activePhotoObjectUrls.forEach(url => {
+                try {
+                    URL.revokeObjectURL(url);
+                } catch {}
+            });
+            activePhotoObjectUrls = [];
+        }
+
+        function isTrackerPhotoProxyPath(url) {
+            return /^\/api\/track\/CC-\d{6}\/photos\/\d{1,4}$/.test(String(url || '').trim());
+        }
+
         function sanitizeImageUrl(url) {
             const raw = String(url || '').trim();
             if (!raw) return '';
+            if (isTrackerPhotoProxyPath(raw)) {
+                return raw;
+            }
             if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
                 return raw;
             }
@@ -151,6 +169,7 @@
             const photosGrid = document.getElementById('progressPhotosGrid');
             errEl.classList.add('hidden');
             resEl.classList.add('hidden');
+            revokeActivePhotoUrls();
             stepsContainer.replaceChildren();
             photosGrid.replaceChildren();
 
@@ -216,6 +235,7 @@
                 });
 
                 const photos = Array.isArray(p.progressPhotos) ? p.progressPhotos : [];
+                const photoLoadTasks = [];
                 if (!photos.length) {
                     const emptyBox = document.createElement('div');
                     emptyBox.className = 'p-6 text-center bg-[#F7F3EC] border border-[#E2D9CB] text-xs text-[#6B5D54] sm:col-span-2';
@@ -229,10 +249,52 @@
                         const card = document.createElement('div');
                         card.className = 'border border-[#E2D9CB] bg-[#F7F3EC] overflow-hidden';
 
-                        const img = document.createElement('img');
-                        img.src = safeSrc;
-                        img.alt = (ph && ph.caption) ? String(ph.caption) : 'Site Progress';
-                        img.className = 'w-full h-52 object-cover';
+                        if (isTrackerPhotoProxyPath(safeSrc)) {
+                            const mediaSlot = document.createElement('div');
+                            mediaSlot.className = 'w-full h-52 bg-[#EFE7DA] flex items-center justify-center text-xs text-[#6B5D54]';
+                            mediaSlot.textContent = 'Loading progress photo...';
+                            card.appendChild(mediaSlot);
+
+                            photoLoadTasks.push((async () => {
+                                try {
+                                    const expectedPrefix = `/api/track/${encodeURIComponent(p.id || trimmedCode)}/photos/`;
+                                    if (!safeSrc.startsWith(expectedPrefix)) {
+                                        mediaSlot.textContent = 'Photo unavailable.';
+                                        return;
+                                    }
+                                    const imgRes = await fetch(safeSrc, {
+                                        method: 'GET',
+                                        cache: 'no-store',
+                                        credentials: 'same-origin',
+                                        headers: { 'X-Tracking-Token': trimmedToken }
+                                    });
+                                    if (!imgRes.ok) {
+                                        mediaSlot.textContent = 'Photo unavailable or access expired.';
+                                        return;
+                                    }
+                                    const blob = await imgRes.blob();
+                                    if (!blob || !/^image\/(?:png|jpeg|jpg|webp)$/i.test(String(blob.type || '').toLowerCase())) {
+                                        mediaSlot.textContent = 'Unsupported photo format.';
+                                        return;
+                                    }
+                                    const objectUrl = URL.createObjectURL(blob);
+                                    activePhotoObjectUrls.push(objectUrl);
+                                    const img = document.createElement('img');
+                                    img.src = objectUrl;
+                                    img.alt = (ph && ph.caption) ? String(ph.caption) : 'Site Progress';
+                                    img.className = 'w-full h-52 object-cover';
+                                    mediaSlot.replaceWith(img);
+                                } catch {
+                                    mediaSlot.textContent = 'Could not load progress photo.';
+                                }
+                            })());
+                        } else {
+                            const img = document.createElement('img');
+                            img.src = safeSrc;
+                            img.alt = (ph && ph.caption) ? String(ph.caption) : 'Site Progress';
+                            img.className = 'w-full h-52 object-cover';
+                            card.appendChild(img);
+                        }
 
                         const footer = document.createElement('div');
                         footer.className = 'p-3 text-xs flex justify-between gap-2';
@@ -247,7 +309,6 @@
 
                         footer.appendChild(caption);
                         footer.appendChild(dateSpan);
-                        card.appendChild(img);
                         card.appendChild(footer);
                         photosGrid.appendChild(card);
                     });
@@ -260,6 +321,9 @@
                 }
 
                 resEl.classList.remove('hidden');
+                if (photoLoadTasks.length) {
+                    await Promise.all(photoLoadTasks);
+                }
             } catch (e) {
                 errEl.textContent = 'Network error checking project status.';
                 errEl.classList.remove('hidden');
@@ -272,6 +336,8 @@
             const token = document.getElementById('trackTokenInput').value.trim();
             lookupProject(code, token);
         });
+
+        window.addEventListener('beforeunload', revokeActivePhotoUrls);
 
         window.addEventListener('DOMContentLoaded', () => {
             const params = new URLSearchParams(window.location.search);

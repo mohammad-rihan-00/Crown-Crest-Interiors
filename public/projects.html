@@ -306,12 +306,38 @@
             return '';
         }
 
+        let cloudinaryCloudName = '';
+
+        function sanitizeCloudinaryCloudName(value) {
+            const raw = String(value || '').trim();
+            return /^[a-z0-9][a-z0-9_-]{0,62}$/i.test(raw) ? raw : '';
+        }
+
+        function sanitizeCloudinaryPortfolioUrl(url) {
+            if (!cloudinaryCloudName) return '';
+            const raw = String(url || '').trim();
+            if (!raw) return '';
+            try {
+                const parsed = new URL(raw);
+                if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return '';
+                if (parsed.username || parsed.password || parsed.port) return '';
+                if (parsed.pathname.includes('..')) return '';
+                const escapedCloud = cloudinaryCloudName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const pattern = new RegExp(`^/${escapedCloud}/image/(?:upload|authenticated|private)/(?:s--[A-Za-z0-9_-]+--/)?(?:v\\d+/)?[A-Za-z0-9._/-]+$`);
+                if (!pattern.test(parsed.pathname)) return '';
+                if (/\.(?:svg|html?|xhtml|js|mjs|pdf)(?:$|\?)/i.test(parsed.pathname)) return '';
+                return parsed.href;
+            } catch {
+                return '';
+            }
+        }
+
         function sanitizePortfolioImageUrl(url) {
             const raw = String(url || '').trim();
             if (!raw) return '';
             if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) return raw;
             if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(raw) && !raw.includes('..')) return raw;
-            return '';
+            return sanitizeCloudinaryPortfolioUrl(raw);
         }
 
         function pCreateEl(tag, className, text) {
@@ -438,6 +464,7 @@
                 const res = await fetch('/api/portfolio');
                 if (!res.ok) return;
                 const data = await res.json();
+                cloudinaryCloudName = sanitizeCloudinaryCloudName(data.cloudinaryCloudName);
                 const items = data.items || [];
                 if (!items.length) return;
 
