@@ -232,6 +232,57 @@
             </div>
             <div id="aiDraftsContainer" class="space-y-4"></div>
         </div>
+
+        <!-- Unified Conversations Inbox (WhatsApp, Instagram & Web) -->
+        <div id="conversationsSection" class="mt-12 pt-8 border-t border-neutral-800 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.25em] text-[#C6A87C]">Omnichannel Studio Inbox (Owner-Gated Replies)</p>
+                    <h2 class="text-xl md:text-2xl font-light mt-1">Client Conversations</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <span id="statConversations" class="text-xs uppercase tracking-widest text-neutral-400">0 Active</span>
+                    <span id="metaChannelStatusBadge" class="text-[11px] px-2.5 py-1 bg-[#121215] border border-neutral-800 text-neutral-400">Meta Webhooks: Checking...</span>
+                    <select id="conversationChannelFilter"
+                        class="bg-[#121215] border border-neutral-800 focus:border-[#C6A87C] px-3 py-2 text-xs uppercase tracking-wider text-[#C6A87C] outline-none">
+                        <option value="all">All Channels</option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="instagram">Instagram</option>
+                        <option value="web">Website Chat</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div class="lg:col-span-5 bg-[#121215] border border-neutral-800 p-3 space-y-2 max-h-[34rem] overflow-y-auto">
+                    <div id="conversationsListContainer" class="space-y-2"></div>
+                </div>
+                <div class="lg:col-span-7 bg-[#121215] border border-neutral-800 p-4 flex flex-col justify-between min-h-[26rem] max-h-[34rem]">
+                    <div id="conversationThreadHeader" class="border-b border-neutral-800 pb-3 mb-3">
+                        <p class="text-xs text-neutral-500">Select a conversation on the left to inspect messages, inbound attachments, or send an owner-approved reply.</p>
+                    </div>
+                    <div id="conversationMessagesContainer" class="flex-1 overflow-y-auto space-y-3 pr-1"></div>
+                    <form id="conversationReplyForm" class="hidden mt-3 pt-3 border-t border-neutral-800 space-y-2.5">
+                        <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                            <select id="conversationApprovedDraftSelect"
+                                class="flex-1 bg-black border border-neutral-700 px-3 py-2 text-xs text-neutral-200 outline-none focus:border-[#C6A87C]">
+                                <option value="">Manual reply (no quotation draft attached)</option>
+                            </select>
+                        </div>
+                        <textarea id="conversationReplyInput" rows="2" maxlength="1500" required
+                            placeholder="Write an owner-reviewed reply to send to this client..."
+                            class="w-full bg-black border border-neutral-700 px-3 py-2 text-xs text-neutral-100 outline-none focus:border-[#C6A87C]"></textarea>
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="conversationReplyHint" class="text-[11px] text-neutral-400">Quotation drafts require Approved status before sending.</span>
+                            <button id="conversationReplySubmitBtn" type="submit"
+                                class="px-5 py-2 bg-[#C6A87C] text-black text-xs uppercase tracking-widest font-semibold hover:opacity-90">
+                                Send Reply
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -457,11 +508,24 @@
                 allSiteVisits = [];
                 adminPortfolio = [];
                 allAiDrafts = [];
+                allConversations = [];
+                activeConversationId = '';
+                activeConversationMessages = [];
+                activeConversationDrafts = [];
             } catch {}
-            ['queriesContainer', 'clientsContainer', 'googleAccountsContainer', 'loginLogsContainer', 'siteVisitsContainer', 'adminPortfolioContainer', 'aiDraftsContainer'].forEach(id => {
+            ['queriesContainer', 'clientsContainer', 'googleAccountsContainer', 'loginLogsContainer', 'siteVisitsContainer', 'adminPortfolioContainer', 'aiDraftsContainer', 'conversationsListContainer', 'conversationMessagesContainer'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.replaceChildren();
             });
+            const threadHeader = document.getElementById('conversationThreadHeader');
+            if (threadHeader) {
+                threadHeader.replaceChildren(
+                    createEl('p', 'text-xs text-neutral-500', 'Select a conversation on the left to inspect messages, inbound attachments, or send an owner-approved reply.')
+                );
+            }
+            document.getElementById('conversationReplyForm')?.classList.add('hidden');
+            const replyInputEl = document.getElementById('conversationReplyInput');
+            if (replyInputEl) replyInputEl.value = '';
             hideTrackerLinkBanner();
             Object.entries({
                 statTotal: '0',
@@ -471,7 +535,9 @@
                 statGoogleAccounts: '0 Accounts',
                 statLoginLogs: '0 Logins',
                 statSiteVisits: '0 Visits',
-                statAiDrafts: '0 Pending'
+                statAiDrafts: '0 Pending',
+                statConversations: '0 Active',
+                metaChannelStatusBadge: 'Meta Webhooks: Offline'
             }).forEach(([id, defaultText]) => {
                 const el = document.getElementById(id);
                 if (el) el.textContent = defaultText;
@@ -1591,6 +1657,7 @@
             if (isAdminAuthenticated) {
                 await fetchAdminPortfolio();
                 await fetchAiDrafts();
+                await fetchConversations();
             }
         };
 
@@ -1772,6 +1839,225 @@
         }
 
         document.getElementById('aiDraftStatusFilter')?.addEventListener('change', renderAiDrafts);
+
+        let allConversations = [];
+        let activeConversationId = '';
+        let activeConversationMessages = [];
+        let activeConversationDrafts = [];
+        let latestMetaStatus = null;
+
+        async function fetchConversations() {
+            if (!isAdminAuthenticated) return;
+            const channelFilter = document.getElementById('conversationChannelFilter')?.value || 'all';
+            const qs = channelFilter !== 'all' ? `?channel=${encodeURIComponent(channelFilter)}` : '';
+            const result = await adminFetchJson(`/api/admin/conversations${qs}`);
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load conversations inbox.', 'error');
+                return;
+            }
+            allConversations = result.data.conversations || [];
+            latestMetaStatus = result.data.metaStatus || null;
+            renderConversationsList();
+            if (activeConversationId && allConversations.some(c => c.sessionId === activeConversationId)) {
+                await openConversation(activeConversationId);
+            }
+        }
+
+        function renderConversationsList() {
+            const listEl = document.getElementById('conversationsListContainer');
+            const statEl = document.getElementById('statConversations');
+            const badgeEl = document.getElementById('metaChannelStatusBadge');
+            if (!listEl) return;
+
+            const unreadTotal = allConversations.reduce((acc, c) => acc + Number(c.unreadCount || 0), 0);
+            if (statEl) {
+                statEl.textContent = `${allConversations.length} Active${unreadTotal ? ` • ${unreadTotal} Unread` : ''}`;
+            }
+            if (badgeEl && latestMetaStatus) {
+                badgeEl.textContent = latestMetaStatus.enabled
+                    ? `Meta Active • Auto-Reply ${latestMetaStatus.autoReply ? 'ON' : 'OFF'}`
+                    : 'Meta Webhooks Paused (META_ENABLED=false)';
+            }
+
+            listEl.replaceChildren();
+            if (!allConversations.length) {
+                listEl.appendChild(
+                    createEl('p', 'text-xs text-neutral-500 p-4 text-center', 'No conversations match this channel yet.')
+                );
+                return;
+            }
+
+            allConversations.forEach(conv => {
+                const isSelected = conv.sessionId === activeConversationId;
+                const btn = createEl(
+                    'button',
+                    `w-full text-left p-3 border transition space-y-1 ${isSelected ? 'bg-[#1D1B17] border-[#C6A87C]' : 'bg-black/50 border-neutral-800 hover:border-neutral-600'}`
+                );
+                btn.type = 'button';
+                btn.addEventListener('click', () => openConversation(conv.sessionId));
+
+                const topRow = createEl('div', 'flex items-center justify-between gap-2');
+                const leftMeta = createEl('div', 'flex items-center gap-2');
+                leftMeta.appendChild(createEl('span', 'text-xs font-medium text-white', conv.senderName || 'Client'));
+                leftMeta.appendChild(createEl('span', 'px-1.5 py-0.5 bg-neutral-900 border border-neutral-700 text-[10px] uppercase text-[#C6A87C]', conv.channel || 'web'));
+                topRow.appendChild(leftMeta);
+
+                if (conv.unreadCount > 0) {
+                    topRow.appendChild(createEl('span', 'px-1.5 py-0.5 bg-[#C6A87C] text-black text-[10px] font-semibold', `${conv.unreadCount} new`));
+                } else {
+                    topRow.appendChild(createEl('span', 'text-[10px] font-mono text-neutral-500', conv.sessionId));
+                }
+                btn.appendChild(topRow);
+
+                if (conv.lastMessagePreview) {
+                    btn.appendChild(createEl('p', 'text-xs text-neutral-400 truncate', conv.lastMessagePreview));
+                }
+                const timeStr = conv.lastMessageAt
+                    ? new Date(conv.lastMessageAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })
+                    : '';
+                btn.appendChild(createEl('p', 'text-[10px] text-neutral-500', timeStr));
+
+                listEl.appendChild(btn);
+            });
+        }
+
+        async function openConversation(sessionId) {
+            if (!isAdminAuthenticated || !sessionId) return;
+            activeConversationId = sessionId;
+            renderConversationsList();
+
+            const result = await adminFetchJson(`/api/admin/conversations/${encodeURIComponent(sessionId)}/messages`);
+            if (result.handled) return;
+            if (!result.res.ok) {
+                showAdminNotice(result.data.error || 'Could not load conversation messages.', 'error');
+                return;
+            }
+            activeConversationMessages = result.data.messages || [];
+            activeConversationDrafts = result.data.drafts || [];
+            renderConversationThread(result.data.conversation);
+        }
+
+        function renderConversationThread(conv) {
+            const headerEl = document.getElementById('conversationThreadHeader');
+            const msgsEl = document.getElementById('conversationMessagesContainer');
+            const formEl = document.getElementById('conversationReplyForm');
+            const draftSel = document.getElementById('conversationApprovedDraftSelect');
+            if (!headerEl || !msgsEl || !formEl) return;
+
+            headerEl.replaceChildren();
+            const titleRow = createEl('div', 'flex flex-wrap items-center justify-between gap-2');
+            titleRow.appendChild(createEl('p', 'text-sm font-medium text-white', `${conv?.senderName || 'Client'} (${conv?.channel || 'web'})`));
+            titleRow.appendChild(createEl('span', 'text-[11px] font-mono text-[#C6A87C]', conv?.sessionId || activeConversationId));
+            headerEl.appendChild(titleRow);
+            if (conv?.externalUserId) {
+                headerEl.appendChild(createEl('p', 'text-[11px] text-neutral-400 mt-0.5', `External ID: ${conv.externalUserId}`));
+            }
+
+            msgsEl.replaceChildren();
+            if (!activeConversationMessages.length) {
+                msgsEl.appendChild(createEl('p', 'text-xs text-neutral-500 py-6 text-center', 'No messages recorded in this thread yet.'));
+            } else {
+                activeConversationMessages.forEach(msg => {
+                    const isOutbound = msg.direction === 'outbound' || msg.role !== 'user';
+                    const bubble = createEl(
+                        'div',
+                        `p-3 border text-xs space-y-1.5 ${isOutbound ? 'bg-[#1D1B17] border-[#C6A87C]/45 ml-6' : 'bg-black/60 border-neutral-800 mr-6'}`
+                    );
+                    const meta = createEl('div', 'flex items-center justify-between text-[10px] uppercase tracking-wider text-neutral-400');
+                    meta.appendChild(createEl('span', isOutbound ? 'text-[#C6A87C]' : 'text-neutral-300', isOutbound ? 'Studio / Assistant' : 'Client'));
+                    const ts = msg.createdAt ? new Date(msg.createdAt).toLocaleString('en-IN', { timeStyle: 'short', dateStyle: 'short' }) : '';
+                    meta.appendChild(createEl('span', '', ts));
+                    bubble.appendChild(meta);
+                    bubble.appendChild(createEl('p', 'text-neutral-100 whitespace-pre-wrap break-words', msg.content || ''));
+
+                    if (Array.isArray(msg.attachments) && msg.attachments.length) {
+                        msg.attachments.forEach(att => {
+                            const attBox = createEl('div', 'pt-1.5 border-t border-neutral-800/80 flex flex-wrap items-center gap-2');
+                            if (att.status === 'stored' && att.downloadUrl) {
+                                const link = createEl('a', 'text-[#C6A87C] underline text-[11px]', `View ${att.category === 'floorplans' ? 'Floor Plan / File' : 'Photo'} (${att.mime || 'media'})`);
+                                link.href = att.downloadUrl;
+                                link.target = '_blank';
+                                link.rel = 'noopener noreferrer';
+                                attBox.appendChild(link);
+                            } else {
+                                attBox.appendChild(createEl('span', 'text-[11px] text-amber-300', `Attachment ${att.status || 'pending'}${att.errorReason ? `: ${att.errorReason}` : ''}`));
+                            }
+                            bubble.appendChild(attBox);
+                        });
+                    }
+                    msgsEl.appendChild(bubble);
+                });
+                msgsEl.scrollTop = msgsEl.scrollHeight;
+            }
+
+            if (draftSel) {
+                draftSel.replaceChildren();
+                const defaultOpt = createEl('option', '', 'Manual reply (no quotation draft attached)');
+                defaultOpt.value = '';
+                draftSel.appendChild(defaultOpt);
+
+                const approvedPool = allAiDrafts.filter(d => d.status === 'Approved');
+                approvedPool.forEach(d => {
+                    const opt = createEl('option', '', `Attach Approved Draft ${d.draftId} (${d.spaceType}, ₹${Number(d.indicativeMin || 0).toLocaleString('en-IN')}–₹${Number(d.indicativeMax || 0).toLocaleString('en-IN')})`);
+                    opt.value = d.draftId;
+                    draftSel.appendChild(opt);
+                });
+            }
+
+            formEl.classList.remove('hidden');
+        }
+
+        document.getElementById('conversationApprovedDraftSelect')?.addEventListener('change', (e) => {
+            const selectedId = e.target.value;
+            const inputEl = document.getElementById('conversationReplyInput');
+            if (!selectedId || !inputEl) return;
+            const draft = allAiDrafts.find(d => d.draftId === selectedId && d.status === 'Approved');
+            if (draft?.approvedReplyText) {
+                inputEl.value = draft.approvedReplyText;
+            }
+        });
+
+        document.getElementById('conversationReplyForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!activeConversationId) return;
+            const inputEl = document.getElementById('conversationReplyInput');
+            const draftSel = document.getElementById('conversationApprovedDraftSelect');
+            const submitBtn = document.getElementById('conversationReplySubmitBtn');
+            const text = inputEl?.value.trim() || '';
+            if (!text) return;
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Sending...';
+            }
+            try {
+                const body = { text };
+                if (draftSel?.value) body.draftId = draftSel.value;
+                const result = await adminFetchJson(`/api/admin/conversations/${encodeURIComponent(activeConversationId)}/reply`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (result.handled) return;
+                if (!result.res.ok) {
+                    showAdminNotice(result.data.error || 'Could not send conversation reply.', 'error');
+                    return;
+                }
+                if (inputEl) inputEl.value = '';
+                if (draftSel) draftSel.value = '';
+                showAdminNotice('Reply sent cleanly.', 'success');
+                await openConversation(activeConversationId);
+                await fetchAiDrafts();
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Send Reply';
+                }
+            }
+        });
+
+        document.getElementById('conversationChannelFilter')?.addEventListener('change', fetchConversations);
     </script>
 </body>
 

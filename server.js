@@ -16,6 +16,10 @@ const { readAiConfig, toPublicAiStatus } = require('./services/ai/config');
 const { calculatePreliminaryEstimate, normalizeCategoryKey, normalizeSpaceType } = require('./services/ai/calculator');
 const { buildSystemPrompt, validateExtractedBrief, guardAssistantReply, guardUnauthenticatedPricingReply, stripControlText } = require('./services/ai/knowledge');
 const { generateAiTurn } = require('./services/ai/provider');
+const { readMetaConfig, toPublicMetaStatus } = require('./services/meta/config');
+const { verifyMetaSignature, verifyWebhookChallenge, extractWhatsappEvents, extractInstagramEvents } = require('./services/meta/webhook');
+const { fetchSafeMetaBinary } = require('./services/meta/media');
+const { resolveWhatsappMediaUrl, sendWhatsappTextMessage, sendInstagramTextMessage } = require('./services/meta/graph');
 
 // Load environment variables safely (staging loads .env.staging first when APP_ENV=staging)
 const RAW_APP_ENV = (process.env.APP_ENV || '').trim().toLowerCase();
@@ -525,6 +529,12 @@ const chatHourlyLimiter = createRateLimiter({
     errorMessage: 'Hourly chat message limit reached. Please use our Estimator page or WhatsApp studio.'
 });
 
+const metaWebhookLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    limit: 120,
+    errorMessage: 'Webhook rate limit exceeded.'
+});
+
 const ALLOWED_STATUSES = new Set(['New', 'Contacted', 'Quoted', 'Closed']);
 const ALLOWED_DRAFT_STATUSES = new Set(['PendingApproval', 'Approved', 'Rejected', 'Sent']);
 const ALLOWED_CHAT_CHANNELS = new Set(['web', 'whatsapp', 'instagram']);
@@ -972,27 +982,12 @@ function validateBinaryDataUri(dataUri, { allowedMimes, maxBytes, label = 'File'
 }
 
 const standardJsonParser = express.json({ limit: '256kb' });
+const webhookRawJsonParser = express.raw({ type: 'application/json', limit: '256kb' });
 const largeUploadJsonParser = express.json({ limit: '7mb' });
 const standardUrlEncodedParser = express.urlencoded({ extended: true, limit: '256kb' });
 
 const LARGE_UPLOAD_PATH_REGEX = /^\/api\/(quotations\/exact-request|admin\/portfolio|admin\/inquiries\/[^/]+\/milestone)\/?$/;
-
-app.use((req, res, next) => {
-    if (LARGE_UPLOAD_PATH_REGEX.test(req.path)) {
-        return next();
-    }
-    return standardJsonParser(req, res, next);
-});
-app.use(standardUrlEncodedParser);
-app.use(express.static(path.join(__dirname, 'public'), {
-    setHeaders: (res, filePath) => {
-        if (/\.(jpg|jpeg|png|webp|svg|ico|woff2?)$/i.test(filePath)) {
-            res.setHeader('Cache-Control', 'public, max-age=604800');
-        } else {
-            res.setHeader('Cache-Control', 'no-cache');
-        }
-    }
-}));
+const WEBHOOK_RAW_PATH_REGEX = /^\/api\/webhooks\/(?:whatsapp|instagram)\/?$/;
 
 // Connect to MongoDB (isolated to crown_crest_staging when APP_ENV=staging)
 const ACTIVE_MONGO_URI = IS_STAGING ? MONGO_URI_STAGING : MONGO_URI;
@@ -1001,7 +996,7 @@ const MONGO_CONNECT_OPTS = IS_STAGING
     : { serverSelectionTimeoutMS: 5000 };
 let stagingDbVerified = false;
 
-app.use((req, res, next) => {
+function requireStagingDbReadyForWrite(req, res, next) {
     if (!IS_STAGING) return next();
     const isDbWrite = req.path.startsWith('/api/')
         && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
@@ -1017,7 +1012,111 @@ app.use((req, res, next) => {
         });
     }
     return next();
+}
+
+function verifyMetaWebhookRequest(channel) {
+    return (req, res, next) => {
+        const metaConfig = readMetaConfig();
+        const secret = channel === 'instagram' ? metaConfig.igAppSecret : metaConfig.appSecret;
+        const signatureHeader = req.get('x-hub-signature-256');
+        if (!signatureHeader) {
+            return res.status(401).json({ success: false, error: 'Missing webhook signature.' });
+        }
+        if (!verifyMetaSignature({ rawBody: req.body, signatureHeader, appSecret: secret })) {
+            return res.status(403).json({ success: false, error: 'Invalid webhook signature.' });
+        }
+        req.metaConfig = metaConfig;
+        return next();
+    };
+}
+
+// Mount split raw-body Meta webhooks strictly BEFORE global JSON parsing
+app.get('/api/webhooks/whatsapp', metaWebhookLimiter, (req, res) => {
+    const metaConfig = readMetaConfig();
+    const check = verifyWebhookChallenge({
+        mode: req.query['hub.mode'],
+        verifyToken: req.query['hub.verify_token'],
+        challenge: req.query['hub.challenge'],
+        expectedVerifyToken: metaConfig.verifyToken
+    });
+    if (!check.ok) {
+        return res.status(403).type('text/plain').send('Forbidden');
+    }
+    return res.status(200).type('text/plain').send(String(check.challenge));
 });
+
+app.get('/api/webhooks/instagram', metaWebhookLimiter, (req, res) => {
+    const metaConfig = readMetaConfig();
+    const check = verifyWebhookChallenge({
+        mode: req.query['hub.mode'],
+        verifyToken: req.query['hub.verify_token'],
+        challenge: req.query['hub.challenge'],
+        expectedVerifyToken: metaConfig.verifyToken
+    });
+    if (!check.ok) {
+        return res.status(403).type('text/plain').send('Forbidden');
+    }
+    return res.status(200).type('text/plain').send(String(check.challenge));
+});
+
+app.post('/api/webhooks/whatsapp', metaWebhookLimiter, webhookRawJsonParser, verifyMetaWebhookRequest('whatsapp'), requireStagingDbReadyForWrite, async (req, res) => {
+    try {
+        if (!req.metaConfig.enabled) {
+            return res.status(200).json({ received: true, processed: 0, ignoredReason: 'META_DISABLED' });
+        }
+        let payload;
+        try {
+            payload = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '{}');
+        } catch {
+            return res.status(400).json({ success: false, error: 'Malformed webhook JSON payload.' });
+        }
+        const events = extractWhatsappEvents(payload);
+        const result = await ingestMetaChannelEvents('whatsapp', events, req.metaConfig);
+        return res.status(200).json({ received: true, processed: result.processed, deduplicated: result.deduplicated });
+    } catch (err) {
+        console.error('[WHATSAPP WEBHOOK ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Webhook processing error.' });
+    }
+});
+
+app.post('/api/webhooks/instagram', metaWebhookLimiter, webhookRawJsonParser, verifyMetaWebhookRequest('instagram'), requireStagingDbReadyForWrite, async (req, res) => {
+    try {
+        if (!req.metaConfig.enabled) {
+            return res.status(200).json({ received: true, processed: 0, ignoredReason: 'META_DISABLED' });
+        }
+        let payload;
+        try {
+            payload = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '{}');
+        } catch {
+            return res.status(400).json({ success: false, error: 'Malformed webhook JSON payload.' });
+        }
+        const events = extractInstagramEvents(payload, req.metaConfig);
+        const result = await ingestMetaChannelEvents('instagram', events, req.metaConfig);
+        return res.status(200).json({ received: true, processed: result.processed, deduplicated: result.deduplicated });
+    } catch (err) {
+        console.error('[INSTAGRAM WEBHOOK ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Webhook processing error.' });
+    }
+});
+
+app.use((req, res, next) => {
+    if (LARGE_UPLOAD_PATH_REGEX.test(req.path) || WEBHOOK_RAW_PATH_REGEX.test(req.path)) {
+        return next();
+    }
+    return standardJsonParser(req, res, next);
+});
+app.use(standardUrlEncodedParser);
+app.use(express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res, filePath) => {
+        if (/\.(jpg|jpeg|png|webp|svg|ico|woff2?)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+        } else {
+            res.setHeader('Cache-Control', 'no-cache');
+        }
+    }
+}));
+
+app.use(requireStagingDbReadyForWrite);
 
 mongoose.connect(ACTIVE_MONGO_URI, MONGO_CONNECT_OPTS)
     .then(async () => {
@@ -1030,8 +1129,10 @@ mongoose.connect(ACTIVE_MONGO_URI, MONGO_CONNECT_OPTS)
                 process.exit(1);
             }
             stagingDbVerified = true;
+            await Promise.all([ChatSession.init(), MetaWebhookEvent.init()]).catch(() => {});
             console.log(`✅ Verified MongoDB Staging Database: ${actualDbName}`);
         } else {
+            await Promise.all([ChatSession.init(), MetaWebhookEvent.init()]).catch(() => {});
             console.log('✅ Connected to MongoDB Atlas Cloud Vault');
         }
     })
@@ -1104,6 +1205,11 @@ const chatSessionSchema = new mongoose.Schema({
     authType: { type: String, enum: ['client', 'anon'], default: 'anon' },
     clientUserId: { type: String, default: '' },
     anonTokenHash: { type: String, default: '' },
+    externalUserId: { type: String, default: '' },
+    senderName: { type: String, default: '' },
+    unreadCount: { type: Number, default: 0 },
+    lastInboundAt: { type: Date, default: null },
+    lastOutboundAt: { type: Date, default: null },
     turnCount: { type: Number, default: 0 },
     draftCount: { type: Number, default: 0 },
     capturedLead: {
@@ -1120,14 +1226,37 @@ const chatSessionSchema = new mongoose.Schema({
     lastMessageAt: { type: Date, default: Date.now }
 });
 
+chatSessionSchema.index(
+    { channel: 1, externalUserId: 1 },
+    { unique: true, partialFilterExpression: { externalUserId: { $gt: '' } } }
+);
+
 const ChatSession = mongoose.model('ChatSession', chatSessionSchema);
+
+const chatMessageAttachmentSchema = new mongoose.Schema({
+    publicId: { type: String, default: '' },
+    resourceType: { type: String, default: 'image' },
+    deliveryType: { type: String, default: 'authenticated' },
+    format: { type: String, default: '' },
+    mime: { type: String, default: '' },
+    filename: { type: String, default: '' },
+    caption: { type: String, default: '' },
+    category: { type: String, enum: ['floorplans', 'progress'], default: 'progress' },
+    status: { type: String, enum: ['pending', 'stored', 'blocked'], default: 'pending' },
+    errorReason: { type: String, default: '' },
+    uploadedAt: { type: Date, default: null }
+}, { _id: true });
 
 const chatMessageSchema = new mongoose.Schema({
     sessionId: { type: String, required: true, index: true },
     channel: { type: String, enum: ['web', 'whatsapp', 'instagram'], default: 'web' },
+    direction: { type: String, enum: ['inbound', 'outbound'], default: 'inbound' },
+    externalMessageId: { type: String, default: '' },
+    deliveryStatus: { type: String, enum: ['received', 'queued', 'sent', 'failed'], default: 'received' },
     role: { type: String, enum: ['user', 'assistant', 'system'], required: true },
     content: { type: String, required: true },
     language: { type: String, default: 'en' },
+    attachments: { type: [chatMessageAttachmentSchema], default: [] },
     providerMeta: {
         provider: { type: String, default: '' },
         model: { type: String, default: '' },
@@ -1137,6 +1266,18 @@ const chatMessageSchema = new mongoose.Schema({
 });
 
 const ChatMessage = mongoose.model('ChatMessage', chatMessageSchema);
+
+const metaWebhookEventSchema = new mongoose.Schema({
+    channel: { type: String, enum: ['whatsapp', 'instagram'], required: true },
+    eventId: { type: String, required: true },
+    senderId: { type: String, default: '' },
+    sessionId: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now }
+});
+
+metaWebhookEventSchema.index({ channel: 1, eventId: 1 }, { unique: true });
+
+const MetaWebhookEvent = mongoose.model('MetaWebhookEvent', metaWebhookEventSchema);
 
 const quotationDraftSchema = new mongoose.Schema({
     draftId: { type: String, required: true, unique: true },
@@ -3194,6 +3335,482 @@ app.post('/api/admin/ai-drafts/:id/reject', requireAdminAuth, requireTrustedOrig
     }
 });
 
+// =====================================================================
+// PHASE 2 META WEBHOOK INGESTION & ADMIN CONVERSATIONS INBOX
+// =====================================================================
+async function processInboundMetaMediaJobs(jobs, metaConfig) {
+    if (!Array.isArray(jobs) || jobs.length === 0) return;
+    for (const job of jobs) {
+        const { messageId, attachmentDocId, att } = job;
+        let uploadedAsset = null;
+        try {
+            let mediaUrl = att.mediaUrl || '';
+            if (att.source === 'whatsapp') {
+                const resolved = await resolveWhatsappMediaUrl({
+                    config: metaConfig,
+                    mediaId: att.mediaId
+                });
+                mediaUrl = resolved.mediaUrl;
+            }
+
+            const downloaded = await fetchSafeMetaBinary({
+                mediaUrl,
+                authBearerToken: att.source === 'whatsapp' ? metaConfig.whatsappAccessToken : '',
+                maxBytes: metaConfig.mediaMaxBytes,
+                timeoutMs: metaConfig.mediaTimeoutMs,
+                allowedTestOrigin: metaConfig.testMediaOrigin || ''
+            });
+
+            if (!IS_CLOUDINARY_CONFIGURED) {
+                throw new Error('Cloud media storage is not configured.');
+            }
+
+            const targetCategory = downloaded.mime === 'application/pdf'
+                ? 'floorplans'
+                : (att.category === 'floorplans' ? 'floorplans' : 'progress');
+
+            uploadedAsset = await uploadBufferToCloudinary({
+                buffer: downloaded.buffer,
+                mime: downloaded.mime,
+                category: targetCategory,
+                accessType: 'authenticated'
+            });
+
+            await ChatMessage.updateOne(
+                { _id: messageId, 'attachments._id': attachmentDocId },
+                {
+                    $set: {
+                        'attachments.$.publicId': uploadedAsset.publicId,
+                        'attachments.$.resourceType': uploadedAsset.resourceType,
+                        'attachments.$.deliveryType': uploadedAsset.deliveryType,
+                        'attachments.$.format': uploadedAsset.format,
+                        'attachments.$.mime': uploadedAsset.mime,
+                        'attachments.$.category': targetCategory,
+                        'attachments.$.status': 'stored',
+                        'attachments.$.errorReason': '',
+                        'attachments.$.uploadedAt': new Date()
+                    }
+                }
+            );
+        } catch (err) {
+            if (uploadedAsset?.publicId) {
+                await destroyCloudinaryAsset({
+                    publicId: uploadedAsset.publicId,
+                    resourceType: uploadedAsset.resourceType,
+                    type: uploadedAsset.deliveryType
+                }).catch(() => {});
+            }
+            const safeErr = stripControlText(String(err?.message || 'Attachment rejected or unavailable.'), { singleLine: true, maxLength: 160 });
+            await ChatMessage.updateOne(
+                { _id: messageId, 'attachments._id': attachmentDocId },
+                {
+                    $set: {
+                        'attachments.$.status': 'blocked',
+                        'attachments.$.errorReason': safeErr
+                    }
+                }
+            ).catch(() => {});
+        }
+    }
+}
+
+async function ingestMetaChannelEvents(channel, events, metaConfig) {
+    let processed = 0;
+    let deduplicated = 0;
+    const mediaJobs = [];
+
+    for (const ev of events || []) {
+        try {
+            await MetaWebhookEvent.create({
+                channel,
+                eventId: ev.eventId,
+                senderId: ev.senderId
+            });
+        } catch (err) {
+            if (err && err.code === 11000) {
+                deduplicated += 1;
+                continue;
+            }
+            throw err;
+        }
+
+        const newSessionId = `CS-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
+        const ts = ev.timestamp || new Date();
+        const session = await ChatSession.findOneAndUpdate(
+            { channel, externalUserId: ev.senderId },
+            {
+                $setOnInsert: {
+                    sessionId: newSessionId,
+                    channel,
+                    authType: 'client',
+                    externalUserId: ev.senderId,
+                    capturedLead: {
+                        name: ev.senderName || (channel === 'whatsapp' ? 'WhatsApp Client' : 'Instagram Client'),
+                        phone: channel === 'whatsapp' ? ev.senderId : '',
+                        location: 'Anantapur'
+                    },
+                    createdAt: ts
+                },
+                $set: {
+                    senderName: ev.senderName || (channel === 'whatsapp' ? 'WhatsApp Client' : 'Instagram Client'),
+                    lastInboundAt: ts,
+                    lastMessageAt: new Date()
+                },
+                $inc: { turnCount: 1, unreadCount: 1 }
+            },
+            { upsert: true, returnDocument: 'after' }
+        );
+
+        await MetaWebhookEvent.updateOne(
+            { channel, eventId: ev.eventId },
+            { $set: { sessionId: session.sessionId } }
+        ).catch(() => {});
+
+        const attSubdocs = (ev.attachments || []).map(att => ({
+            publicId: '',
+            resourceType: att.declaredMime === 'application/pdf' ? 'raw' : 'image',
+            deliveryType: 'authenticated',
+            format: '',
+            mime: att.declaredMime || '',
+            filename: att.filename || '',
+            caption: att.caption || '',
+            category: att.category === 'floorplans' ? 'floorplans' : 'progress',
+            status: 'pending',
+            errorReason: '',
+            uploadedAt: null
+        }));
+
+        const msgDoc = await ChatMessage.create({
+            sessionId: session.sessionId,
+            channel,
+            direction: 'inbound',
+            externalMessageId: ev.eventId,
+            deliveryStatus: 'received',
+            role: 'user',
+            content: ev.text,
+            language: 'en',
+            attachments: attSubdocs,
+            createdAt: ts
+        });
+
+        (ev.attachments || []).forEach((att, idx) => {
+            if (msgDoc.attachments?.[idx]?._id) {
+                mediaJobs.push({
+                    messageId: msgDoc._id,
+                    attachmentDocId: msgDoc.attachments[idx]._id,
+                    att
+                });
+            }
+        });
+
+        processed += 1;
+    }
+
+    if (mediaJobs.length > 0) {
+        setImmediate(() => {
+            processInboundMetaMediaJobs(mediaJobs, metaConfig).catch(err => {
+                console.error('[META MEDIA JOB ERROR]:', err.message);
+            });
+        });
+    }
+
+    return { processed, deduplicated };
+}
+
+function serializeAdminConversationMessage(msg, sessionId) {
+    const m = msg && typeof msg.toObject === 'function' ? msg.toObject() : msg;
+    return {
+        id: String(m._id),
+        sessionId,
+        channel: m.channel || 'web',
+        direction: m.direction || (m.role === 'user' ? 'inbound' : 'outbound'),
+        role: m.role,
+        content: m.content || '',
+        language: m.language || 'en',
+        deliveryStatus: m.deliveryStatus || 'received',
+        attachments: Array.isArray(m.attachments)
+            ? m.attachments.map((att, idx) => ({
+                index: idx,
+                mime: att.mime || '',
+                filename: att.filename || '',
+                caption: att.caption || '',
+                category: att.category || 'progress',
+                status: att.status || 'pending',
+                errorReason: att.errorReason || '',
+                downloadUrl: att.status === 'stored' && att.publicId
+                    ? `/api/admin/conversations/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(String(m._id))}/${idx}`
+                    : ''
+            }))
+            : [],
+        createdAt: m.createdAt
+    };
+}
+
+app.get('/api/admin/conversations', requireAdminAuth, async (req, res) => {
+    try {
+        const rawChannel = String(req.query.channel || '').trim().toLowerCase();
+        const filter = {};
+        if (rawChannel && rawChannel !== 'all') {
+            if (!ALLOWED_CHAT_CHANNELS.has(rawChannel)) {
+                return res.status(400).json({ success: false, error: 'Invalid conversation channel filter.' });
+            }
+            filter.channel = rawChannel;
+        }
+        const sessions = await ChatSession.find(filter)
+            .sort({ lastMessageAt: -1 })
+            .limit(100)
+            .lean();
+
+        const sessionIds = sessions.map(s => s.sessionId);
+        const latestMessages = sessionIds.length > 0
+            ? await ChatMessage.aggregate([
+                { $match: { sessionId: { $in: sessionIds } } },
+                { $sort: { createdAt: -1 } },
+                {
+                    $group: {
+                        _id: '$sessionId',
+                        content: { $first: '$content' },
+                        createdAt: { $first: '$createdAt' },
+                        role: { $first: '$role' }
+                    }
+                }
+            ])
+            : [];
+        const previewMap = new Map(latestMessages.map(m => [m._id, m]));
+
+        const conversations = sessions.map(s => {
+            const lastMsg = previewMap.get(s.sessionId);
+            return {
+                sessionId: s.sessionId,
+                channel: s.channel || 'web',
+                authType: s.authType || 'anon',
+                senderName: s.senderName || s.capturedLead?.name || (s.channel === 'web' ? 'Web Visitor' : 'Client'),
+                externalUserId: s.externalUserId || '',
+                unreadCount: Number(s.unreadCount || 0),
+                turnCount: Number(s.turnCount || 0),
+                capturedLead: s.capturedLead || {},
+                lastMessagePreview: lastMsg?.content ? String(lastMsg.content).slice(0, 120) : '',
+                lastMessageAt: s.lastMessageAt || s.createdAt
+            };
+        });
+
+        return res.json({
+            success: true,
+            metaStatus: toPublicMetaStatus(readMetaConfig()),
+            conversations
+        });
+    } catch (err) {
+        console.error('[ADMIN CONVERSATIONS ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not load conversations.' });
+    }
+});
+
+app.get('/api/admin/conversations/:id/messages', requireAdminAuth, async (req, res) => {
+    try {
+        const sessionId = String(req.params.id || '').trim().toUpperCase();
+        if (!CHAT_SESSION_ID_REGEX.test(sessionId)) {
+            return res.status(400).json({ success: false, error: 'Invalid conversation session ID format.' });
+        }
+        const session = await ChatSession.findOneAndUpdate(
+            { sessionId },
+            { $set: { unreadCount: 0 } },
+            { returnDocument: 'after' }
+        ).lean();
+        if (!session) {
+            return res.status(404).json({ success: false, error: 'Conversation not found.' });
+        }
+        const [messages, drafts] = await Promise.all([
+            ChatMessage.find({ sessionId }).sort({ createdAt: 1 }).limit(200).lean(),
+            QuotationDraft.find({ chatSessionId: sessionId }).sort({ createdAt: -1 }).limit(20).lean()
+        ]);
+        return res.json({
+            success: true,
+            metaStatus: toPublicMetaStatus(readMetaConfig()),
+            conversation: {
+                sessionId: session.sessionId,
+                channel: session.channel || 'web',
+                senderName: session.senderName || session.capturedLead?.name || 'Client',
+                externalUserId: session.externalUserId || '',
+                capturedLead: session.capturedLead || {},
+                lastInboundAt: session.lastInboundAt || null,
+                lastOutboundAt: session.lastOutboundAt || null
+            },
+            messages: messages.map(m => serializeAdminConversationMessage(m, sessionId)),
+            drafts: drafts.map(toPublicQuotationDraft)
+        });
+    } catch (err) {
+        console.error('[ADMIN CONVERSATION MESSAGES ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not load conversation messages.' });
+    }
+});
+
+app.get('/api/admin/conversations/:id/attachments/:msgId/:idx', requireAdminAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    try {
+        const sessionId = String(req.params.id || '').trim().toUpperCase();
+        const msgId = String(req.params.msgId || '').trim();
+        const idxStr = String(req.params.idx || '').trim();
+        if (!CHAT_SESSION_ID_REGEX.test(sessionId) || !/^[a-f0-9]{24}$/i.test(msgId) || !/^\d{1,2}$/.test(idxStr)) {
+            return res.status(400).json({ success: false, error: 'Invalid attachment reference.' });
+        }
+        const msg = await ChatMessage.findOne({ _id: msgId, sessionId }).lean();
+        const att = Array.isArray(msg?.attachments) ? msg.attachments[Number(idxStr)] : null;
+        if (!att || att.status !== 'stored' || !att.publicId) {
+            return res.status(404).json({ success: false, error: 'Attachment not available.' });
+        }
+        if (!IS_CLOUDINARY_CONFIGURED) {
+            return res.status(503).json({ success: false, error: 'Cloud media storage is not configured.' });
+        }
+        const signedUrl = getSignedCloudinaryDownloadUrl({
+            publicId: att.publicId,
+            resourceType: att.resourceType || 'image',
+            deliveryType: att.deliveryType || 'authenticated',
+            format: att.format || '',
+            attachment: att.mime === 'application/pdf'
+        }, 60);
+        if (!signedUrl) {
+            return res.status(500).json({ success: false, error: 'Could not prepare attachment download.' });
+        }
+        const fetched = await fetchUpstreamCloudinaryBuffer(signedUrl, 'conversation attachment');
+        if (!fetched.ok) {
+            return res.status(fetched.status).json({ success: false, error: fetched.error });
+        }
+        const fileBuf = fetched.buffer;
+        const resolvedMime = att.mime === 'application/pdf' && matchesMagicSignature('application/pdf', fileBuf)
+            ? 'application/pdf'
+            : detectImageMimeFromBuffer(fileBuf);
+        if (!resolvedMime || !matchesMagicSignature(resolvedMime, fileBuf)) {
+            return res.status(502).json({ success: false, error: 'Retrieved attachment failed format validation.' });
+        }
+        const ext = mimeToExtension(resolvedMime) || 'bin';
+        const disp = resolvedMime === 'application/pdf' ? 'attachment' : 'inline';
+        res.setHeader('Content-Type', resolvedMime);
+        res.setHeader('Content-Disposition', `${disp}; filename="meta-${sessionId}-${idxStr}.${ext}"`);
+        return res.status(200).send(fileBuf);
+    } catch (err) {
+        console.error('[ADMIN CONVERSATION ATTACHMENT ERROR]:', err.message);
+        return res.status(500).json({ success: false, error: 'Could not retrieve attachment.' });
+    }
+});
+
+app.post('/api/admin/conversations/:id/reply', requireAdminAuth, requireTrustedOrigin, requireSignedCsrf('admin'), async (req, res) => {
+    try {
+        const sessionId = String(req.params.id || '').trim().toUpperCase();
+        if (!CHAT_SESSION_ID_REGEX.test(sessionId)) {
+            return res.status(400).json({ success: false, error: 'Invalid conversation session ID format.' });
+        }
+        const textCheck = readStringField(req.body?.text, { required: true, minLength: 1, maxLength: 1500, singleLine: false, fieldName: 'Reply message' });
+        if (!textCheck.ok) {
+            return res.status(400).json({ success: false, error: textCheck.error });
+        }
+
+        const session = await ChatSession.findOne({ sessionId });
+        if (!session) {
+            return res.status(404).json({ success: false, error: 'Conversation not found.' });
+        }
+
+        let linkedDraft = null;
+        if (req.body?.draftId !== undefined && req.body?.draftId !== '') {
+            const draftId = String(req.body.draftId || '').trim().toUpperCase();
+            if (!DRAFT_ID_REGEX.test(draftId)) {
+                return res.status(400).json({ success: false, error: 'Invalid quotation draft ID format.' });
+            }
+            linkedDraft = await QuotationDraft.findOne({ draftId });
+            if (!linkedDraft) {
+                return res.status(404).json({ success: false, error: 'Linked quotation draft not found.' });
+            }
+            if (linkedDraft.status !== 'Approved' && linkedDraft.status !== 'Sent') {
+                return res.status(409).json({
+                    success: false,
+                    code: 'OWNER_APPROVAL_REQUIRED',
+                    error: 'Owner approval is required before sending a quotation draft.'
+                });
+            }
+        }
+
+        const channel = session.channel || 'web';
+        const metaConfig = readMetaConfig();
+        let externalMessageId = '';
+        let deliveryStatus = 'sent';
+
+        if (channel === 'whatsapp') {
+            if (!metaConfig.enabled || !metaConfig.whatsappPhoneNumberId || !metaConfig.whatsappAccessToken) {
+                return res.status(503).json({
+                    success: false,
+                    code: 'META_DISABLED',
+                    error: 'WhatsApp outbound messaging is currently disabled or missing credentials.'
+                });
+            }
+            if (!session.externalUserId) {
+                return res.status(400).json({ success: false, error: 'Missing WhatsApp recipient identifier.' });
+            }
+            const sendRes = await sendWhatsappTextMessage({
+                config: metaConfig,
+                recipientId: session.externalUserId,
+                text: textCheck.value
+            });
+            externalMessageId = sendRes.externalMessageId || '';
+        } else if (channel === 'instagram') {
+            if (!metaConfig.enabled || !metaConfig.instagramBusinessAccountId || !metaConfig.instagramAccessToken) {
+                return res.status(503).json({
+                    success: false,
+                    code: 'META_DISABLED',
+                    error: 'Instagram outbound messaging is currently disabled or missing credentials.'
+                });
+            }
+            if (!session.externalUserId) {
+                return res.status(400).json({ success: false, error: 'Missing Instagram recipient identifier.' });
+            }
+            const sendRes = await sendInstagramTextMessage({
+                config: metaConfig,
+                recipientId: session.externalUserId,
+                text: textCheck.value
+            });
+            externalMessageId = sendRes.externalMessageId || '';
+        }
+
+        const msgDoc = await ChatMessage.create({
+            sessionId: session.sessionId,
+            channel,
+            direction: 'outbound',
+            externalMessageId,
+            deliveryStatus,
+            role: 'assistant',
+            content: textCheck.value,
+            language: 'en'
+        });
+
+        await ChatSession.updateOne(
+            { sessionId: session.sessionId },
+            {
+                $set: {
+                    lastOutboundAt: new Date(),
+                    lastMessageAt: new Date(),
+                    unreadCount: 0
+                }
+            }
+        );
+
+        if (linkedDraft && linkedDraft.status === 'Approved') {
+            await QuotationDraft.updateOne(
+                { draftId: linkedDraft.draftId },
+                { $set: { status: 'Sent' } }
+            );
+        }
+
+        return res.json({
+            success: true,
+            delivery: deliveryStatus,
+            message: serializeAdminConversationMessage(msgDoc, session.sessionId)
+        });
+    } catch (err) {
+        console.error('[ADMIN CONVERSATION REPLY ERROR]:', err.message);
+        return res.status(502).json({ success: false, error: 'Could not send message via channel provider.' });
+    }
+});
+
 app.get('/projects', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'projects.html'));
 });
@@ -3215,6 +3832,10 @@ app.get('/admin', (req, res) => {
 
 app.get('/about', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'about.html'));
+});
+
+app.get('/privacy', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'privacy.html'));
 });
 
 app.get('/turnkey', (req, res) => {
